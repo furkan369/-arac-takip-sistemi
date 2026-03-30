@@ -23,9 +23,15 @@ def aylik_harcama_trendi(db: Session, kullanici_id: int, arac_id: int = None, ay
     baslangic_tarihi = bugun - timedelta(days=ay_sayisi * 30)
     
     # PostgreSQL için TO_CHAR, MySQL için DATE_FORMAT
-    # SQLAlchemy'de cross-database için extract kullanıyoruz
+    from sunucu.ayarlar import ayarlar
+    # PostgreSQL için TO_CHAR, MySQL için DATE_FORMAT
+    if ayarlar.VERITABANI_TIP.lower() == "postgresql":
+        tarih_sutun = func.to_char(Harcamalar.tarih, 'YYYY-MM').label('ay')
+    else:
+        tarih_sutun = func.date_format(Harcamalar.tarih, '%Y-%m').label('ay')
+        
     sorgu = db.query(
-        func.date_format(Harcamalar.tarih, '%Y-%m').label('ay'),  # MySQL
+        tarih_sutun,
         func.sum(Harcamalar.tutar).label('tutar')
     ).join(Araclar, Harcamalar.arac_id == Araclar.id)
     
@@ -80,8 +86,14 @@ def yakit_tuketim_analizi(db: Session, arac_id: int, ay_sayisi: int = 12) -> Lis
     bugun = datetime.now()
     baslangic_tarihi = bugun - timedelta(days=ay_sayisi * 30)
     
+    from sunucu.ayarlar import ayarlar
+    if ayarlar.VERITABANI_TIP.lower() == "postgresql":
+        tarih_sutun = func.to_char(Yakit_Takibi.tarih, 'YYYY-MM').label('ay')
+    else:
+        tarih_sutun = func.date_format(Yakit_Takibi.tarih, '%Y-%m').label('ay')
+        
     sonuclar = db.query(
-        func.date_format(Yakit_Takibi.tarih, '%Y-%m').label('ay'),  # MySQL
+        tarih_sutun,
         func.sum(Yakit_Takibi.litre).label('toplam_litre'),
         func.sum(Yakit_Takibi.toplam_tutar).label('toplam_tutar'),  # toplam_tutar field kullan
         func.count(Yakit_Takibi.id).label('adet')
