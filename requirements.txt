@@ -13,3 +13,5 @@ PyJWT[crypto]
 Pillow>=12.3,<13
 pypdf>=6.10,<7
 opencv-python-headless>=4.13,<5
+openpyxl>=3.1,<4
+
