@@ -2,32 +2,27 @@
 Veritabani Baglanti Yonetimi
 MySQL baglantisini kurar ve SQLAlchemy session yonetimini saglar.
 """
-from sqlalchemy import create_engine, event
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy import URL, create_engine
+from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import sessionmaker
 from sunucu.ayarlar import ayarlar
 
 
 # Veritabani baglanti URL'i olustur (MySQL veya PostgreSQL)
-if ayarlar.VERITABANI_TIP.lower() == "postgresql":
-    VERITABANI_URL = (
-        f"postgresql+psycopg2://{ayarlar.VERITABANI_KULLANICI}:"
-        f"{ayarlar.VERITABANI_SIFRE}@{ayarlar.VERITABANI_SUNUCU}:"
-        f"{ayarlar.VERITABANI_PORT}/{ayarlar.VERITABANI_ADI}"
-    )
-else:  # MySQL
-    VERITABANI_URL = (
-        f"mysql+pymysql://{ayarlar.VERITABANI_KULLANICI}:"
-        f"{ayarlar.VERITABANI_SIFRE}@{ayarlar.VERITABANI_SUNUCU}:"
-        f"{ayarlar.VERITABANI_PORT}/{ayarlar.VERITABANI_ADI}"
-    )
+surucu = "postgresql+psycopg2" if ayarlar.VERITABANI_TIP.lower() == "postgresql" else "mysql+pymysql"
+VERITABANI_URL = URL.create(
+    surucu, username=ayarlar.VERITABANI_KULLANICI, password=ayarlar.VERITABANI_SIFRE,
+    host=ayarlar.VERITABANI_SUNUCU, port=ayarlar.VERITABANI_PORT, database=ayarlar.VERITABANI_ADI,
+)
 
 # SQLAlchemy engine olustur
 engine = create_engine(
     VERITABANI_URL,
+    isolation_level="READ COMMITTED",
     pool_pre_ping=True,  # Baglanti sagligini kontrol et
     pool_recycle=3600,   # Her 1 saatte bir baglantilari yenile
-    echo=ayarlar.HATA_AYIKLAMA_MODU  # SQL sorgularini logla
+    echo=ayarlar.HATA_AYIKLAMA_MODU,
+    hide_parameters=True,
 )
 
 # Session factory olustur
@@ -58,7 +53,7 @@ def tablolari_olustur():
     Modeller import edildikten sonra calistirilmalidir.
     """
     # Tum modelleri import et
-    from sunucu.modeller import arac, bakim, harcama, yakit_takibi, hatirlatici
+    from sunucu.modeller import arac, bakim, harcama, yakit_takibi, hatirlatici, kullanici, servis
     
     # Tablolari olustur
     Base.metadata.create_all(bind=engine)

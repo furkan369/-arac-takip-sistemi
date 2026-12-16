@@ -12,7 +12,10 @@ from sunucu.modeller.arac import Araclar
 from sunucu.modeller.bakim import Bakimlar
 from sunucu.modeller.harcama import Harcamalar
 from sunucu.modeller.yakit_takibi import Yakit_Takibi as YakitTakibi
-from sunucu.semalar.arac_sema import AracOlustur, AracGuncelle
+from sunucu.semalar.arac_sema import AracOlustur, AracGuncelle, AracDetayliYanit
+from sunucu.modeller.servis import ServisAraci, ServisIsEmri
+from sunucu.servisler.servis_bakim import arac_kilitle, bildirimleri_degerlendir, kilometre_yaz
+from sunucu.servisler.servis_platformu import denetle, kaydet
 
 def arac_olustur(db: Session, arac_bilgileri: AracOlustur, kullanici_id: int) -> Araclar:
     """
@@ -34,9 +37,11 @@ def arac_olustur(db: Session, arac_bilgileri: AracOlustur, kullanici_id: int) ->
         )
     
     # Yeni araç oluştur (kullanici_id ile)
-    yeni_arac = Araclar(**arac_bilgileri.model_dump(), kullanici_id=kullanici_id)
+    veri = arac_bilgileri.model_dump(exclude={"yakit_turu"})
+    veri["sase_no"] = (veri["sase_no"] or "").strip().upper() or None
+    yeni_arac = Araclar(**veri, kullanici_id=kullanici_id)
     db.add(yeni_arac)
-    db.commit()
+    kaydet(db, "Bu plaka veya şasi numarasıyla kayıt açılamadı.")
     db.refresh(yeni_arac)
     
     return yeni_arac
@@ -82,20 +87,22 @@ def tum_araclari_getir(
     if sadece_aktifler:
         sorgu = sorgu.filter(Araclar.aktif_mi == True)
     
-    return sorgu.offset(atlama).limit(limit).all()
+    return sorgu.order_by(Araclar.id).offset(atlama).limit(limit).all()
 
-def arac_guncelle(db: Session, arac_id: int, arac_bilgileri: AracGuncelle) -> Araclar:
+def arac_guncelle(db: Session, arac_id: int, arac_bilgileri: AracGuncelle, kullanici_id: int) -> Araclar:
     """
     Araç bilgilerini günceller.
     """
     # Aracı bul
-    arac = arac_getir(db, arac_id)
+    arac = arac_kilitle(db, arac_id)
     
     # Güncellenecek verileri al (sadece dolu olanlar)
-    guncelleme_verisi = arac_bilgileri.model_dump(exclude_unset=True)
+    guncelleme_verisi = arac_bilgileri.model_dump(exclude_unset=True, exclude={"yakit_turu"})
     
     # Plaka değişikliği varsa, çakışma kontrolü yap
     if "plaka" in guncelleme_verisi and guncelleme_verisi["plaka"] != arac.plaka:
+        if db.query(ServisAraci).filter_by(arac_id=arac.id).first():
+            raise HTTPException(409, "Servis geçmişi olan araçlarda plaka değişikliğini yönetici doğrular.")
         mevcut_plaka = db.query(Araclar).filter(
             and_(
                 Araclar.plaka == guncelleme_verisi["plaka"],
@@ -109,31 +116,31 @@ def arac_guncelle(db: Session, arac_id: int, arac_bilgileri: AracGuncelle) -> Ar
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"'{guncelleme_verisi['plaka']}' plakası zaten kayıtlı"
             )
-    
+        denetle(db, kullanici_id, "plaka_degistirildi", arac_id=arac.id,
+                eski_plaka=arac.plaka, yeni_plaka=guncelleme_verisi["plaka"])
+    if "km" in guncelleme_verisi:
+        km = guncelleme_verisi.pop("km")
+        if km is not None and km != arac.km:
+            kilometre_yaz(db, arac, kullanici_id, km, "arac_sahibi")
+            bildirimleri_degerlendir(db, arac)
+
     # Güncelle
     for alan, deger in guncelleme_verisi.items():
         setattr(arac, alan, deger)
     
-    db.commit()
+    kaydet(db)
     db.refresh(arac)
     
     return arac
 
-def arac_kilometre_guncelle(db: Session, arac_id: int, yeni_km: int) -> Araclar:
+def arac_kilometre_guncelle(db: Session, arac_id: int, yeni_km: int, kullanici_id: int) -> Araclar:
     """
     Sadece araç kilometresini günceller.
     """
-    arac = arac_getir(db, arac_id)
-    
-    # Kilometre geriye gidemez kontrolü
-    if arac.km and yeni_km < arac.km:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Yeni kilometre ({yeni_km}) mevcut kilometreden ({arac.km}) küçük olamaz"
-        )
-    
-    arac.km = yeni_km
-    db.commit()
+    arac = arac_kilitle(db, arac_id)
+    kilometre_yaz(db, arac, kullanici_id, yeni_km, "arac_sahibi")
+    bildirimleri_degerlendir(db, arac)
+    kaydet(db)
     db.refresh(arac)
     
     return arac
@@ -142,7 +149,9 @@ def arac_sil(db: Session, arac_id: int) -> dict:
     """
     Aracı soft delete yapar (silinmis_mi=True).
     """
-    arac = arac_getir(db, arac_id)
+    arac = arac_kilitle(db, arac_id)
+    if db.query(ServisAraci).filter_by(arac_id=arac.id).first():
+        raise HTTPException(409, "Servis geçmişi olan araçlarda silme talebini yönetici değerlendirir.")
     
     arac.silinmis_mi = True
     arac.aktif_mi = False
@@ -173,15 +182,17 @@ def arac_detay_getir(db: Session, arac_id: int):
     arac = arac_getir(db, arac_id)
     
     # İlişkili verileri manuel çek
-    bakimlar = db.query(Bakimlar).filter(Bakimlar.arac_id == arac_id).order_by(Bakimlar.tarih.desc()).all()
-    harcamalar = db.query(Harcamalar).filter(Harcamalar.arac_id == arac_id).order_by(Harcamalar.tarih.desc()).all()
-    yakitlar = db.query(YakitTakibi).filter(YakitTakibi.arac_id == arac_id).order_by(YakitTakibi.tarih.desc()).all()
-    
-    # Araca dinamik olarak bu listeleri ekle
-    # SQLAlchemy objesine attribute eklemek kalıcı olmaz ama bu scope'da iş görür
-    # Pydantic v2 from_attributes bu dinamik property'leri de okuyacaktır
-    arac.bakimlar = bakimlar
-    arac.harcamalar = harcamalar
-    arac.yakitlar = yakitlar
-    
-    return arac
+    bakimlar = db.query(Bakimlar).filter_by(arac_id=arac_id, silinmis_mi=False).order_by(Bakimlar.tarih.desc()).all()
+    harcamalar = db.query(Harcamalar).filter_by(arac_id=arac_id, silinmis_mi=False).order_by(Harcamalar.tarih.desc()).all()
+    yakitlar = db.query(YakitTakibi).filter_by(arac_id=arac_id, silinmis_mi=False).order_by(YakitTakibi.tarih.desc()).all()
+
+    servis_bakimlari = db.query(ServisIsEmri).filter_by(arac_id=arac_id, durum="tamamlandi", kategori="Bakım").all()
+    return AracDetayliYanit.model_validate({
+        **{alan: getattr(arac, alan) for alan in AracDetayliYanit.model_fields if alan in Araclar.__table__.columns},
+        "yakit_turu": yakitlar[0].yakit_turu if yakitlar else None,
+        "bakimlar": bakimlar, "harcamalar": harcamalar, "yakitlar": yakitlar,
+        "servis_bakimlari": [
+            {"id": e.id, "bakim_turu": ", ".join(e.islemler) or e.kategori, "km": e.km,
+             "tarih": e.tarih, "aciklama": e.aciklama, "tutar": e.tutar} for e in servis_bakimlari
+        ],
+    })

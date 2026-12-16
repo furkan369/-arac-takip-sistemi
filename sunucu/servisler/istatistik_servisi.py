@@ -11,6 +11,24 @@ from sunucu.modeller.harcama import Harcamalar
 from sunucu.modeller.yakit_takibi import Yakit_Takibi
 from sunucu.modeller.bakim import Bakimlar
 from sunucu.modeller.arac import Araclar
+from sunucu.modeller.servis import ServisIsEmri
+
+
+def filo_ozeti(db: Session, kullanici_id: int, rol: str):
+    araclar = db.query(Araclar.id).filter_by(silinmis_mi=False)
+    if rol != "admin":
+        araclar = araclar.filter_by(kullanici_id=kullanici_id)
+
+    def kayitlar(model, *alanlar):
+        return db.query(*alanlar).filter(model.arac_id.in_(araclar), model.silinmis_mi.is_(False))
+
+    adet, bakim = kayitlar(Bakimlar, func.count(Bakimlar.id), func.sum(Bakimlar.tutar)).one()
+    harcama = kayitlar(Harcamalar, func.sum(Harcamalar.tutar)).scalar()
+    yakit = kayitlar(Yakit_Takibi, func.sum(Yakit_Takibi.toplam_tutar)).scalar()
+    servis_adet, servis_tutar = db.query(func.count(ServisIsEmri.id), func.sum(ServisIsEmri.tutar)).filter(
+        ServisIsEmri.arac_id.in_(araclar), ServisIsEmri.durum == "tamamlandi", ServisIsEmri.kategori == "Bakım",
+    ).one()
+    return {"bakim_sayisi": adet + servis_adet, "toplam_harcama": sum(n or 0 for n in (bakim, harcama, yakit, servis_tutar))}
 
 
 def aylik_harcama_trendi(db: Session, kullanici_id: int, arac_id: int = None, ay_sayisi: int = 6, kullanici_rol: str = "kullanici") -> List[Dict[str, Any]]:
@@ -136,8 +154,8 @@ def arac_karsilastirma(db: Session, kullanici_id: int, kullanici_rol: str = "kul
         
         # Yakıt
         yakit_toplam = db.query(
-            func.sum(Yakit_Takibi.litre * Yakit_Takibi.fiyat)
-        ).filter(Yakit_Takibi.arac_id == arac.id).scalar() or 0
+            func.sum(Yakit_Takibi.toplam_tutar)
+        ).filter(Yakit_Takibi.arac_id == arac.id, Yakit_Takibi.silinmis_mi.is_(False)).scalar() or 0
         
         # Bakım
         bakim_toplam = db.query(func.sum(Bakimlar.tutar)).filter(

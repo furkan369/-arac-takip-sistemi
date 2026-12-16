@@ -2,8 +2,9 @@
 Yakit Takibi Modeli
 Yakit alma kayitlarini ve tuketim verilerini tutar.
 """
-from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, ForeignKey, Numeric, Text
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, ForeignKey, Numeric, Text, JSON, LargeBinary, UniqueConstraint
+from sqlalchemy.dialects.mysql import MEDIUMBLOB
+from sqlalchemy.orm import deferred, relationship
 from sqlalchemy.sql import func
 from sunucu.veritabani import Base
 
@@ -22,8 +23,8 @@ class Yakit_Takibi(Base):
     # Yakit Bilgileri
     tarih = Column(Date, nullable=False, index=True, comment="Yakit alma tarihi")
     km = Column(Integer, nullable=False, comment="Yakit alma sirasindaki kilometre")
-    litre = Column(Numeric(8, 2), nullable=False, comment="Alinan yakit miktari")
-    fiyat = Column(Numeric(8, 2), nullable=False, comment="Litre basina fiyat")
+    litre = Column(Numeric(9, 3), nullable=False, comment="Alinan yakit miktari")
+    fiyat = Column(Numeric(10, 4), nullable=False, comment="Litre basina fiyat")
     toplam_tutar = Column(Numeric(10, 2), nullable=False, comment="Toplam maliyet")
     yakit_turu = Column(String(20), nullable=False, comment="Yakit turu (Benzin, Dizel, LPG, Elektrik)")
     istasyon = Column(String(100), comment="Yakit istasyonu")
@@ -45,3 +46,17 @@ class Yakit_Takibi(Base):
     
     def __repr__(self):
         return f"<YakitKaydi(id={self.id}, arac_id={self.arac_id}, yakit_turu='{self.yakit_turu}', litre={self.litre})>"
+
+
+class YakitFisi(Base):
+    __tablename__ = "yakit_fisleri"
+    __table_args__ = (UniqueConstraint("kullanici_id", "dosya_hash", name="uq_yakit_fisi_kullanici_dosya"),)
+
+    id = Column(String(36), primary_key=True)
+    kullanici_id = Column(ForeignKey("kullanicilar.id", ondelete="CASCADE"), nullable=False, index=True)
+    yakit_id = Column(ForeignKey("yakit_takibi.id", ondelete="CASCADE"), nullable=True, unique=True)
+    dosya_hash = Column(String(64), nullable=False)
+    alanlar = Column(JSON, nullable=False)
+    fotograf = deferred(Column(LargeBinary().with_variant(MEDIUMBLOB(), "mysql", "mariadb")))
+    olusturulma = Column(DateTime, nullable=False, index=True)
+    onaylanma = Column(DateTime)

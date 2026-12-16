@@ -32,7 +32,7 @@ def arac_sahipligini_dogrula(
     Raises:
         HTTPException: 404 araç bulunamadı, 403 yetkisiz erişim
     """
-    arac = db.query(Araclar).filter(Araclar.id == arac_id).first()
+    arac = db.query(Araclar).filter_by(id=arac_id, silinmis_mi=False).first()
     
     if not arac:
         raise HTTPException(
@@ -61,7 +61,7 @@ def bakim_sahipligini_dogrula(
     """
     Bakım kaydı sahipliğini doğrula (araç üzerinden)
     """
-    bakim = db.query(Bakimlar).filter(Bakimlar.id == bakim_id).first()
+    bakim = db.query(Bakimlar).filter_by(id=bakim_id, silinmis_mi=False).first()
     
     if not bakim:
         raise HTTPException(
@@ -70,7 +70,7 @@ def bakim_sahipligini_dogrula(
         )
     
     # Bakımın ait olduğu aracı kontrol et
-    arac = db.query(Araclar).filter(Araclar.id == bakim.arac_id).first()
+    arac = db.query(Araclar).filter_by(id=bakim.arac_id, silinmis_mi=False).first()
     
     # Yönetici ise erişebilir
     if kullanici.rol == 'admin':
@@ -93,7 +93,7 @@ def harcama_sahipligini_dogrula(
     """
     Harcama kaydı sahipliğini doğrula (araç üzerinden)
     """
-    harcama = db.query(Harcamalar).filter(Harcamalar.id == harcama_id).first()
+    harcama = db.query(Harcamalar).filter_by(id=harcama_id, silinmis_mi=False).first()
     
     if not harcama:
         raise HTTPException(
@@ -102,7 +102,7 @@ def harcama_sahipligini_dogrula(
         )
     
     # Harcamanın ait olduğu aracı kontrol et
-    arac = db.query(Araclar).filter(Araclar.id == harcama.arac_id).first()
+    arac = db.query(Araclar).filter_by(id=harcama.arac_id, silinmis_mi=False).first()
     
     # Yönetici ise erişebilir
     if kullanici.rol == 'admin':
@@ -125,7 +125,7 @@ def yakit_sahipligini_dogrula(
     """
     Yakıt kaydı sahipliğini doğrula (araç üzerinden)
     """
-    yakit = db.query(YakitKayitlari).filter(YakitKayitlari.id == yakit_id).first()
+    yakit = db.query(YakitKayitlari).filter_by(id=yakit_id, silinmis_mi=False).first()
     
     if not yakit:
         raise HTTPException(
@@ -134,7 +134,7 @@ def yakit_sahipligini_dogrula(
         )
     
     # Yakıt kaydının ait olduğu aracı kontrol et
-    arac = db.query(Araclar).filter(Araclar.id == yakit.arac_id).first()
+    arac = db.query(Araclar).filter_by(id=yakit.arac_id, silinmis_mi=False).first()
     
     # Yönetici ise erişebilir
     if kullanici.rol == 'admin':

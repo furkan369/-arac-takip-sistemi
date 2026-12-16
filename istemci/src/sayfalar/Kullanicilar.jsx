@@ -40,7 +40,7 @@ export default function Kullanicilar() {
             alert('Kullanıcı başarıyla oluşturuldu! ✅')
         },
         onError: (err) => {
-            setFormHata(err.response?.data?.detail || 'Kullanıcı oluşturulurken bir hata oluştu')
+            setFormHata(err.message || 'Kullanıcı oluşturulurken bir hata oluştu')
         }
     })
 
@@ -51,7 +51,7 @@ export default function Kullanicilar() {
             queryClient.invalidateQueries(['kullanicilar'])
         },
         onError: (err) => {
-            alert(err.response?.data?.detail || 'Kullanıcı silinemedi')
+            alert(err.response?.data?.detail || 'Kullanıcı devre dışı bırakılamadı')
         }
     })
 
@@ -75,8 +75,8 @@ export default function Kullanicilar() {
             return
         }
 
-        if (formData.sifre.length < 6) {
-            setFormHata('Şifre en az 6 karakter olmalıdır')
+        if (formData.sifre.length < 8) {
+            setFormHata('Şifre en az 8 karakter olmalıdır')
             return
         }
 
@@ -90,7 +90,7 @@ export default function Kullanicilar() {
     }
 
     const silOnayla = (id, ad_soyad) => {
-        if (window.confirm(`${ad_soyad} kullanıcısını silmek istediğinize emin misiniz? Bu işlem geri alınamaz!`)) {
+        if (window.confirm(`${ad_soyad} kullanıcısının oturum açma erişimi kapatılsın mı?`)) {
             silMutation.mutate(id)
         }
     }
@@ -201,7 +201,8 @@ export default function Kullanicilar() {
                                             <button
                                                 onClick={() => silOnayla(kullanici.id, kullanici.ad_soyad)}
                                                 className={styles.deleteButton}
-                                                title="Sil"
+                                                title="Devre dışı bırak"
+                                                disabled={!kullanici.aktif_mi}
                                             >
                                                 <Trash2 size={18} />
                                             </button>

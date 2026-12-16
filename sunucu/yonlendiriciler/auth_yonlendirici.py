@@ -40,20 +40,21 @@ def kayit_ol(
             detail="Bu e-posta adresi zaten kayıtlı"
         )
     
-    # Şifre uzunluk kontrolü
-    if len(kullanici.sifre) < 6:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Şifre en az 6 karakter olmalıdır"
-        )
-    
     # Kullanıcı oluştur
-    return auth_servisi.kullanici_kaydet(
+    yeni = auth_servisi.kullanici_kaydet(
         db, 
         kullanici.email, 
         kullanici.ad_soyad, 
-        kullanici.sifre
+        kullanici.sifre,
+        telefon=kullanici.telefon,
+        hesap_tipi=kullanici.hesap_tipi,
+        isletme_adi=kullanici.isletme_adi,
+        isletme_adresi=kullanici.isletme_adresi,
+        vergi_no=kullanici.vergi_no,
+        dogrulama_bilgisi=kullanici.dogrulama_bilgisi,
+        dogrulama_beklemede=kullanici.dogrulama_beklemede,
     )
+    return auth_servisi.kullanici_yaniti_hazirla(db, yeni)
 
 
 @router.post("/giris", response_model=TokenYanit, summary="Kullanıcı Girişi")
@@ -62,15 +63,7 @@ def giris_yap(
     db: Session = Depends(veritabani_baglantisi_al)
 ):
     """
-    Kullanıcı girişi yapar ve JWT access token döndürür.
-    
-    - **email**: Kayıtlı email adresi
-    - **sifre**: Kullanıcı şifresi
-    
-    Başarılı girişte `access_token` döner. Bu token Authorization header'ında kullanılmalıdır:
-    ```
-    Authorization: Bearer <access_token>
-    ```
+    Kullanıcı girişi yapar ve JWT access token ile yetkili hesap bağlamlarını döndürür.
     """
     kullanici = auth_servisi.kullanici_dogrula(db, giris.email, giris.sifre)
     
@@ -81,22 +74,28 @@ def giris_yap(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    # Token oluştur
-    access_token = auth_servisi.token_olustur({"sub": kullanici.email})
+    baglam_bilgisi = auth_servisi.kullanici_baglamlarini_hesapla(db, kullanici)
+    access_token = auth_servisi.token_olustur({
+        "sub": kullanici.email,
+        "rol": kullanici.rol,
+        "hesap_tipi": baglam_bilgisi["hesap_tipi"],
+    })
     
     return {
         "access_token": access_token,
         "token_type": "bearer",
-        "rol": kullanici.rol
+        "rol": kullanici.rol,
+        **baglam_bilgisi,
     }
 
 
 @router.get("/me", response_model=KullaniciYanit, summary="Mevcut Kullanıcı Bilgileri")
 def mevcut_kullanici_getir(
-    kullanici: Kullanicilar = Depends(mevcut_kullanici_al)
+    kullanici: Kullanicilar = Depends(mevcut_kullanici_al),
+    db: Session = Depends(veritabani_baglantisi_al),
 ):
-    """Giriş yapmış kullanıcının bilgilerini döndürür."""
-    return kullanici
+    """Giriş yapmış kullanıcının bilgilerini ve yetkili olduğu hesap bağlamlarını döndürür."""
+    return auth_servisi.kullanici_yaniti_hazirla(db, kullanici)
 
 
 @router.put("/me", response_model=KullaniciYanit, summary="Bilgileri Güncelle")
@@ -109,7 +108,8 @@ def bilgileri_guncelle(
     Kullanıcının profil bilgilerini (Ad Soyad) günceller.
     Email değişimi şimdilik desteklenmemektedir (güvenlik nedeniyle).
     """
-    return auth_servisi.kullanici_guncelle(db, kullanici, veri.ad_soyad)
+    guncel = auth_servisi.kullanici_guncelle(db, kullanici, veri.ad_soyad)
+    return auth_servisi.kullanici_yaniti_hazirla(db, guncel)
 
 
 @router.put("/sifre-degistir", status_code=status.HTTP_204_NO_CONTENT, summary="Şifre Değiştir")

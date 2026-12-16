@@ -1,6 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-
-const TemaContext = createContext();
+import { useEffect, useState } from 'react';
+import { TemaContext } from './tema';
 
 export function TemaSaglayici({ children }) {
     // Varsayılan tema: Sistem tercihi veya localStorage
@@ -35,8 +34,4 @@ export function TemaSaglayici({ children }) {
             {children}
         </TemaContext.Provider>
     );
-}
-
-export function useTema() {
-    return useContext(TemaContext);
 }

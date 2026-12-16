@@ -3,6 +3,7 @@
  * Axios instance ve tüm API istekleri
  */
 import axios from 'axios';
+import { aracDavetiOku } from './aracDaveti';
 
 // Axios instance oluştur
 const api = axios.create({
@@ -17,7 +18,7 @@ const api = axios.create({
 api.interceptors.request.use(
     (config) => {
         // Local storage'dan token al
-        const token = localStorage.getItem('access_token');
+        const token = authServisi.tokenAl();
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
@@ -43,9 +44,10 @@ api.interceptors.response.use(
                 case 401:
                     hataMesaji = 'Oturum süreniz doldu. Lütfen tekrar giriş yapın';
                     // Token sil ve login'e yönlendir
-                    localStorage.removeItem('access_token');
+                    authServisi.cikis();
                     if (window.location.pathname !== '/giris' && window.location.pathname !== '/kayit') {
-                        window.location.href = '/giris';
+                        const { pathname, hash } = window.location;
+                        window.location.replace('/giris' + (pathname === '/aracim' && aracDavetiOku(hash) ? hash : ''));
                     }
                     break;
                 case 403:
@@ -65,7 +67,9 @@ api.interceptors.response.use(
             hataMesaji = 'Sunucuya bağlanılamıyor. İnternet bağlantınızı kontrol edin';
         }
 
-        error.message = hataMesaji;
+        error.message = Array.isArray(hataMesaji)
+            ? hataMesaji.map(({ msg }) => msg.replace(/^Value error, /, '')).join(' ')
+            : hataMesaji?.mesaj || hataMesaji;
         return Promise.reject(error);
     }
 );
@@ -93,7 +97,11 @@ export const aracServisi = {
      */
     detayGetir: async (id) => {
         const response = await api.get(`/araclar/${id}/detay`);
-        return response.data;
+        const arac = response.data;
+        const servis = (arac.servis_bakimlari || []).map(k => ({ ...k, kaynak: 'servis' }));
+        const bakimlar = [...arac.bakimlar, ...servis].sort((a, b) =>
+            (b.tarih || '').localeCompare(a.tarih || '') || b.id - a.id);
+        return { ...arac, bakimlar };
     },
 
     /**
@@ -124,7 +132,7 @@ export const aracServisi = {
      * Kilometre güncelle
      */
     kilometreGuncelle: async (id, km) => {
-        const response = await api.patch(`/araclar/${id}/kilometre`, { km });
+        const response = await api.patch(`/araclar/${id}/kilometre`, { yeni_km: km });
         return response.data;
     },
 
@@ -145,7 +153,7 @@ export const bakimServisi = {
     },
 
     olustur: async (veri) => {
-        const response = await api.post('/bakimlar', veri);
+        const response = await api.post('/bakimlar/', veri);
         return response.data;
     },
 
@@ -164,7 +172,7 @@ export const harcamaServisi = {
     },
 
     olustur: async (veri) => {
-        const response = await api.post('/harcamalar', veri);
+        const response = await api.post('/harcamalar/', veri);
         return response.data;
     },
 
@@ -181,13 +189,25 @@ export const harcamaServisi = {
 
 // Yakıt servisleri
 export const yakitServisi = {
+    guncelle: async (id, veri) => {
+        const response = await api.put(`/yakit/${id}`, veri);
+        return response.data;
+    },
+    sil: async (id) => {
+        const response = await api.delete(`/yakit/${id}`);
+        return response.data;
+    },
+    fisSil: async (fisId) => {
+        const response = await api.delete(`/yakit/fisler/${fisId}`);
+        return response.data;
+    },
     tumunuGetir: async (aracId) => {
         const response = await api.get(`/yakit/arac/${aracId}`);
         return response.data;
     },
 
     olustur: async (veri) => {
-        const response = await api.post('/yakit', veri);
+        const response = await api.post('/yakit/', veri);
         return response.data;
     },
 
@@ -239,27 +259,36 @@ export const istatistikServisi = {
 // Authentication servisleri
 export const authServisi = {
     /**
-     * Kullanıcı kaydı
+     * Kullanıcı kaydı (Bireysel veya Oto Servis İşletmesi)
      */
-    kayit: async (email, adSoyad, sifre) => {
-        const response = await api.post('/auth/kayit', {
-            email,
-            ad_soyad: adSoyad,
-            sifre
-        });
+    kayit: async (emailVeyaVeri, adSoyad, sifre) => {
+        const payload =
+            typeof emailVeyaVeri === 'object' && emailVeyaVeri !== null
+                ? emailVeyaVeri
+                : {
+                      email: emailVeyaVeri,
+                      ad_soyad: adSoyad,
+                      sifre,
+                      hesap_tipi: 'individual_owner',
+                  };
+        const response = await api.post('/auth/kayit', payload);
         return response.data;
     },
 
     /**
      * Kullanıcı girişi
      */
-    giris: async (email, sifre) => {
+    giris: async (email, sifre, hatirla = true) => {
         const response = await api.post('/auth/giris', { email, sifre });
         if (response.data.access_token) {
-            // Token'ı localStorage'a kaydet
-            localStorage.setItem('access_token', response.data.access_token);
+            authServisi.cikis();
+            const depo = hatirla ? localStorage : sessionStorage;
+            depo.setItem('access_token', response.data.access_token);
             if (response.data.rol) {
-                localStorage.setItem('rol', response.data.rol);
+                depo.setItem('rol', response.data.rol);
+            }
+            if (response.data.hesap_tipi) {
+                depo.setItem('hesap_tipi', response.data.hesap_tipi);
             }
         }
         return response.data;
@@ -271,21 +300,25 @@ export const authServisi = {
     cikis: () => {
         localStorage.removeItem('access_token');
         localStorage.removeItem('rol');
-        window.location.href = '/giris';
+        localStorage.removeItem('hesap_tipi');
+        sessionStorage.removeItem('access_token');
+        sessionStorage.removeItem('rol');
+        sessionStorage.removeItem('hesap_tipi');
+        sessionStorage.removeItem('aktif_baglam');
     },
 
     /**
      * Token var mı kontrol et
      */
     tokenVarMi: () => {
-        return !!localStorage.getItem('access_token');
+        return !!authServisi.tokenAl();
     },
 
     /**
      * Token al
      */
     tokenAl: () => {
-        return localStorage.getItem('access_token');
+        return sessionStorage.getItem('access_token') || localStorage.getItem('access_token');
     }
 };
 

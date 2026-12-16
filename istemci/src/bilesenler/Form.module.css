@@ -3,7 +3,8 @@
 .overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(37,29,68,.50);
+    backdrop-filter: blur(5px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -12,7 +13,7 @@
 }
 
 .modal {
-    background: white;
+    background: var(--renk-kart);
     border-radius: var(--radius-2xl);
     width: 90%;
     max-width: 700px;
@@ -31,7 +32,7 @@
     border-bottom: 1px solid var(--renk-outline-variant);
     position: sticky;
     top: 0;
-    background: white;
+    background: var(--renk-kart);
     z-index: 10;
 }
 
@@ -106,7 +107,7 @@
     font-size: 16px;
     font-family: inherit;
     color: var(--renk-metin-birincil);
-    background: white;
+    background: var(--renk-kart);
     transition: all var(--transition-fast);
     outline: none;
 }
@@ -221,7 +222,7 @@
   font-size: 16px;
   font-family: inherit;
   color: var(--renk-metin-birincil);
-  background: white;
+  background: var(--renk-kart);
   transition: all var(--transition-fast);
   outline: none;
   appearance: none;

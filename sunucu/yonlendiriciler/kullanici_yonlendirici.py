@@ -10,7 +10,7 @@ from sunucu.veritabani import veritabani_baglantisi_al
 from sunucu.modeller.kullanici import Kullanicilar
 from sunucu.semalar.kullanici_sema import KullaniciYanit, AdminKullaniciOlustur
 from sunucu.bagimliliklar.auth import mevcut_kullanici_al
-from sunucu.servisler.auth_servisi import kullanici_kaydet, sifre_hashle
+from sunucu.servisler.auth_servisi import kullanici_kaydet, kullanici_yaniti_hazirla, sifre_hashle
 
 router = APIRouter(prefix="/kullanicilar", tags=["Kullanıcı Yönetimi (Admin)"])
 
@@ -32,7 +32,7 @@ def kullanicilari_getir(
     Sisteme kayıtlı tüm kullanıcıları listeler.
     Sadece Admin erişebilir.
     """
-    return db.query(Kullanicilar).all()
+    return [kullanici_yaniti_hazirla(db, k) for k in db.query(Kullanicilar).all()]
 
 @router.post("/", response_model=KullaniciYanit, status_code=status.HTTP_201_CREATED, summary="Yeni Kullanıcı Ekle")
 def kullanici_ekle(
@@ -52,14 +52,13 @@ def kullanici_ekle(
             detail="Bu e-posta adresi zaten kayıtlı"
         )
     
-    # Kullanıcı oluştur (manuel olarak model oluşturuyoruz çünkü servis rol parametresi almıyor olabilir)
-    # Servis güncellenmemişse manuel ekleyelim, daha güvenli.
-    
     db_kullanici = Kullanicilar(
         email=yeni_kullanici.email,
         ad_soyad=yeni_kullanici.ad_soyad,
+        telefon=yeni_kullanici.telefon,
         sifre_hash=sifre_hashle(yeni_kullanici.sifre),
         rol=yeni_kullanici.rol,
+        hesap_tipi="platform_admin" if yeni_kullanici.rol == "admin" else "individual_owner",
         aktif_mi=True
     )
     
@@ -67,22 +66,21 @@ def kullanici_ekle(
     db.commit()
     db.refresh(db_kullanici)
     
-    return db_kullanici
+    return kullanici_yaniti_hazirla(db, db_kullanici)
 
-@router.delete("/{kullanici_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Kullanıcıyı Sil")
+@router.delete("/{kullanici_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Kullanıcıyı devre dışı bırak")
 def kullanici_sil(
     kullanici_id: int,
     db: Session = Depends(veritabani_baglantisi_al),
     mevcut_admin: Kullanicilar = Depends(admin_dogrula)
 ):
     """
-    Belirtilen ID'ye sahip kullanıcıyı siler.
-    Kendi hesabını silemez.
+    Kullanıcının oturum açmasını engeller ve ilişkili servis kayıtlarını korur.
     """
     if kullanici_id == mevcut_admin.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Kendi hesabınızı silemezsiniz"
+            detail="Kendi hesabınızı devre dışı bırakamazsınız"
         )
         
     kullanici = db.query(Kullanicilar).filter(Kullanicilar.id == kullanici_id).first()
@@ -92,5 +90,5 @@ def kullanici_sil(
             detail="Kullanıcı bulunamadı"
         )
         
-    db.delete(kullanici)
+    kullanici.aktif_mi = False
     db.commit()

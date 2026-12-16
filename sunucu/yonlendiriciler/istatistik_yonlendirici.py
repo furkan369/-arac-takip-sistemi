@@ -14,6 +14,10 @@ from sunucu.modeller.kullanici import Kullanicilar
 
 router = APIRouter(prefix="/istatistikler", tags=["istatistikler"])
 
+@router.get("/filo-ozeti")
+def filo_ozeti(db: Session = Depends(veritabani_baglantisi_al), kullanici: Kullanicilar = Depends(mevcut_kullanici_al)):
+    return istatistik_servisi.filo_ozeti(db, kullanici.id, kullanici.rol)
+
 
 @router.get("/aylik-harcama", summary="Aylık Harcama Trendi")
 def aylik_harcama_getir(

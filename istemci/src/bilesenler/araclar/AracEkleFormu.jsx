@@ -2,7 +2,6 @@
  * Araç Ekleme Formu - Material 3 Outlined Text Fields
  * Zod validasyon ile Türkçe hata mesajları
  */
-import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -35,7 +34,7 @@ const aracSema = z.object({
     })
         .int('Yıl tam sayı olmalıdır')
         .min(1900, 'Yıl 1900\'den büyük olmalıdır')
-        .max(new Date().getFullYear() + 1, `Yıl ${new Date().getFullYear() + 1}\'den küçük olmalıdır`),
+        .max(new Date().getFullYear() + 1, `Yıl ${new Date().getFullYear() + 1}'den küçük olmalıdır`),
 
     renk: z.string().optional(),
     km: z.number().int().min(0, 'Kilometre negatif olamaz').optional(),
@@ -71,7 +70,7 @@ export default function AracEkleFormu({ acik, kapat, onSuccess }) {
     const mutation = useMutation({
         mutationFn: aracServisi.olustur,
         onSuccess: () => {
-            queryClient.invalidateQueries(['araclar'])
+            queryClient.invalidateQueries({ queryKey: ['araclar'] })
             reset()
             kapat()
             if (onSuccess) onSuccess()

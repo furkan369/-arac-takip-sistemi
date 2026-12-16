@@ -1,223 +1,185 @@
-/**
- * Genel Bakış (Dashboard) Sayfası
- */
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Car, Wrench, Receipt, TrendingUp, Fuel, Plus } from 'lucide-react'
-import { aracServisi } from '../servisler/api'
-import Skeleton from '../bilesenler/Skeleton'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CarFront, Coins, Fuel, Plus, Receipt, TrendingUp, Wrench } from 'lucide-react'
+import api, { aracServisi } from '../servisler/api'
+import { aracListesi, kayitTurleri, para } from '../servisler/filo'
 import AracKarti from '../bilesenler/AracKarti'
+import FiloOzetKarti from '../bilesenler/FiloOzetKarti'
+import KayitListesi from '../bilesenler/KayitListesi'
 import AracEkleFormu from '../bilesenler/araclar/AracEkleFormu'
 import BakimEkleFormu from '../bilesenler/bakimlar/BakimEkleFormu'
 import HarcamaEkleFormu from '../bilesenler/harcamalar/HarcamaEkleFormu'
-import YakitEkleFormu from '../bilesenler/yakit/YakitEkleFormu'
-import HarcamaDagilimGrafik from '../bilesenler/grafikler/HarcamaDagilimGrafik'
-import MaliyetEgilimGrafik from '../bilesenler/grafikler/MaliyetEgilimGrafik'
-import BakimTakipGrafik from '../bilesenler/grafikler/BakimTakipGrafik'
-import AracKarsilastirmaGrafik from '../bilesenler/grafikler/AracKarsilastirmaGrafik'
+import Skeleton from '../bilesenler/Skeleton'
 import styles from './GenelBakis.module.css'
 
-export default function GenelBakis() {
-    const [formlar, setFormlar] = useState({
-        arac: false,
-        bakim: false,
-        harcama: false,
-        yakit: false
-    })
+const FiloRaporlari = lazy(() => import('../bilesenler/FiloRaporlari'))
 
-    // Modal Aç/Kapa Yardımcısı
-    const toggleForm = (formAdi, durum) => {
-        setFormlar(prev => ({ ...prev, [formAdi]: durum }))
+const ikonlar = { yakit: Fuel, harcama: Receipt, bakim: Wrench }
+export default function GenelBakis({ sayfa = 'genel' }) {
+    const [params, setParams] = useSearchParams()
+    const [mesaj, setMesaj] = useState('')
+    const araclar = useQuery(aracListesi)
+    const liste = araclar.data || []
+    const ozet = useQuery({
+        queryKey: ['filo-ozeti'],
+        queryFn: async () => (await api.get('/istatistikler/filo-ozeti')).data,
+        enabled: sayfa === 'genel',
+    })
+    const kayit = kayitTurleri[sayfa]
+    const aracId = liste.find((a) => String(a.id) === params.get('arac'))?.id || liste[0]?.id
+    const detay = useQuery({
+        queryKey: ['arac', String(aracId)],
+        queryFn: () => aracServisi.detayGetir(aracId),
+        enabled: !!kayit && !!aracId,
+    })
+    const modal = params.get('ekle')
+    function param(ad, deger) {
+        const yeni = new URLSearchParams(params)
+        if (deger) yeni.set(ad, deger)
+        else yeni.delete(ad)
+        setParams(yeni, { replace: true })
     }
-
-    const { data: araclar, isLoading, isError, error } = useQuery({
-        queryKey: ['araclar'],
-        queryFn: () => aracServisi.tumunuGetir({ sadece_aktifler: false }),
-    })
-
-    if (isLoading) {
+    const kapat = () => param('ekle', null)
+    function kaydedildi() {
+        setMesaj('Kayıt eklendi.')
+    }
+    function hizli(tur) {
+        const Ikon = ikonlar[tur]
+        if (tur === 'yakit') return <Link key={tur} className="btn btn-outline" to="/yakit"><Fuel size={17} /> Yakıt Ekle</Link>
         return (
-            <div className={styles.dashboard}>
-                <div className={styles.header}>
-                    <Skeleton width="200px" height="32px" borderRadius="8px" style={{ marginBottom: 10 }} />
-                    <Skeleton width="300px" height="20px" borderRadius="4px" />
-                </div>
-
-                <div className={styles.statsGrid}>
-                    {[1, 2, 3, 4].map(i => (
-                        <Skeleton key={i} height="120px" borderRadius="20px" />
-                    ))}
-                </div>
-
-                <div className={styles.section}>
-                    <div className={styles.sectionHeader} style={{ marginBottom: 20 }}>
-                        <Skeleton width="150px" height="28px" borderRadius="8px" />
-                        <Skeleton width="140px" height="40px" borderRadius="99px" />
-                    </div>
-                    <div className={styles.aracGrid}>
-                        {[1, 2, 3].map(i => (
-                            <Skeleton key={i} height="280px" borderRadius="20px" />
-                        ))}
-                    </div>
-                </div>
-            </div>
+            <button
+                key={tur}
+                className="btn btn-outline"
+                onClick={() => {
+                    setMesaj('')
+                    param('ekle', tur)
+                }}
+            >
+                <Ikon size={17} />
+                {kayitTurleri[tur].ekle}
+            </button>
         )
     }
-
-    if (isError) {
-        return (
-            <div className={styles.errorCard}>
-                <h3>Hata Oluştu</h3>
-                <p>{error.message}</p>
-            </div>
-        )
-    }
-
-    const istatistikler = [
-        {
-            baslik: 'Toplam Araç',
-            deger: araclar?.length || 0,
-            ikon: Car,
-            renkSinifi: 'birincil',
-        },
-        {
-            baslik: 'Aktif Araç',
-            deger: araclar?.filter(a => a.aktif_mi).length || 0,
-            ikon: TrendingUp,
-            renkSinifi: 'ikincil',
-        },
-        {
-            baslik: 'Toplam Bakım',
-            deger: '-', // İleride API'den gelecek
-            ikon: Wrench,
-            renkSinifi: 'birincil',
-        },
-        {
-            baslik: 'Toplam Harcama',
-            deger: '-', // İleride API'den gelecek
-            ikon: Receipt,
-            renkSinifi: 'hata',
-        },
-    ]
-
+    const baslik = kayit?.baslik || { genel: 'Genel Bakış', araclar: 'Araçlar', raporlar: 'Raporlar' }[sayfa]
     return (
         <div className={styles.dashboard}>
-            {/* Başlık ve Hızlı İşlemler */}
-            <div className={styles.header} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '16px' }}>
+            <header className={styles.header}>
                 <div>
-                    <h1 className="baslik-2">Genel Bakış</h1>
-                    <p>Araç takip sisteminize hoş geldiniz</p>
+                    <h1>{baslik}</h1>
+                    {sayfa === 'genel' && <p>Araç takip sisteminize hoş geldiniz.</p>}
                 </div>
-
-                <div style={{ display: 'flex', gap: '12px' }}>
-                    <button className="btn btn-outline" style={{ padding: '10px 16px', fontSize: '14px' }} onClick={() => toggleForm('yakit', true)}>
-                        <Fuel size={18} /> Yakıt
-                    </button>
-                    <button className="btn btn-outline" style={{ padding: '10px 16px', fontSize: '14px' }} onClick={() => toggleForm('harcama', true)}>
-                        <Receipt size={18} /> Harcama
-                    </button>
-                    <button className="btn btn-outline" style={{ padding: '10px 16px', fontSize: '14px' }} onClick={() => toggleForm('bakim', true)}>
-                        <Wrench size={18} /> Bakım
-                    </button>
+                <div className={styles.actions}>
+                    {sayfa === 'genel' ? ['yakit', 'harcama', 'bakim'].map(hizli) : kayit && hizli(sayfa)}
                 </div>
-            </div>
-
-            {/* İstatistikler */}
-            {/* İstatistikler */}
-            <div className={styles.statsGrid}>
-                {istatistikler.map((stat, index) => {
-                    const Ikon = stat.ikon
-                    return (
-                        <div key={index} className={`${styles.statCard} animate-fade-in`} style={{ animationDelay: `${index * 100}ms` }}>
-                            <div className={styles.statContent}>
-                                <div className={styles.statInfo}>
-                                    <h3>{stat.baslik}</h3>
-                                    <p>{stat.deger}</p>
-                                </div>
-                                <div
-                                    className={styles.statIcon}
-                                    style={{
-                                        background: stat.renkSinifi === 'birincil' ? 'var(--renk-birincil-acik)' :
-                                            stat.renkSinifi === 'ikincil' ? 'var(--renk-ikincil-acik)' :
-                                                'var(--renk-hata-acik)',
-                                        color: stat.renkSinifi === 'birincil' ? 'var(--renk-birincil)' :
-                                            stat.renkSinifi === 'ikincil' ? 'var(--renk-ikincil)' :
-                                                'var(--renk-hata)'
-                                    }}
-                                >
-                                    <Ikon size={24} />
-                                </div>
-                            </div>
-                        </div>
-                    )
-                })}
-            </div>
-
-            {/* Araçlar */}
-            <div className={styles.section}>
-                <div className={styles.sectionHeader}>
-                    <h2 className="baslik-3">Araçlarınız</h2>
-                    <button className="btn btn-birincil" onClick={() => toggleForm('arac', true)}>
-                        <Plus size={18} /> Yeni Araç Ekle
-                    </button>
-                </div>
-
-                {araclar && araclar.length > 0 ? (
-                    <div className={styles.aracGrid}>
-                        {araclar.map((arac, index) => (
-                            <div key={arac.id} className="animate-slide-in" style={{ animationDelay: `${index * 100}ms` }}>
-                                <AracKarti arac={arac} />
-                            </div>
-                        ))}
+            </header>
+            {mesaj && (
+                <p className={styles.success} role="status">
+                    {mesaj}
+                </p>
+            )}
+            {araclar.isError && <p role="alert">{araclar.error.message}</p>}
+            {sayfa === 'genel' && (
+                <>
+                    <div className={styles.statsGrid}>
+                        <FiloOzetKarti
+                            ikon={CarFront}
+                            baslik="Toplam Araç"
+                            deger={araclar.data ? liste.length : '—'}
+                        />
+                        <FiloOzetKarti
+                            ikon={TrendingUp}
+                            renk="mint"
+                            baslik="Aktif Araç"
+                            deger={araclar.data ? liste.filter((a) => a.aktif_mi).length : '—'}
+                        />
+                        <FiloOzetKarti
+                            ikon={Wrench}
+                            baslik="Toplam Bakım"
+                            deger={ozet.data?.bakim_sayisi ?? '—'}
+                        />
+                        <FiloOzetKarti
+                            ikon={Coins}
+                            renk="seftali"
+                            baslik="Toplam Harcama"
+                            deger={ozet.data ? para.format(ozet.data.toplam_harcama) : '—'}
+                        />
                     </div>
-                ) : (
-                    <div className={styles.emptyState}>
-                        <Car className={styles.emptyIcon} size={64} />
-                        <h3>Henüz araç eklenmemiş</h3>
-                        <p>İlk aracınızı ekleyerek başlayın</p>
-                        <button className="btn btn-birincil" onClick={() => toggleForm('arac', true)}>
-                            İlk Aracı Ekle
+                    {ozet.isError && <p role="alert">{ozet.error.message}</p>}
+                </>
+            )}
+            {['genel', 'araclar'].includes(sayfa) && (
+                <section>
+                    <div className={styles.sectionHeader}>
+                        <h2>Araçlarınız</h2>
+                        <button className="btn btn-birincil" onClick={() => param('ekle', 'arac')}>
+                            <Plus size={17} /> Yeni Araç Ekle
                         </button>
                     </div>
-                )}
-            </div>
-
-            {/* Grafikler */}
-            {
-                araclar && araclar.length > 0 && (
-                    <div className={styles.section}>
-                        <h2 className="baslik-3">Analiz ve İstatistikler</h2>
-
-                        <div className={styles.grafiklerGrid}>
-                            <div className={styles.grafikKart}>
-                                <h3>Harcama Dağılımı</h3>
-                                <HarcamaDagilimGrafik />
-                            </div>
-
-                            <div className={styles.grafikKart}>
-                                <h3>Aylık Maliyet Eğilimi</h3>
-                                <MaliyetEgilimGrafik aySayisi={6} />
-                            </div>
-
-                            <div className={styles.grafikKart}>
-                                <h3>Bakım Takip</h3>
-                                <BakimTakipGrafik aracId={araclar[0]?.id} />
-                            </div>
-
-                            <div className={styles.grafikKart}>
-                                <h3>Araç Karşılaştırma</h3>
-                                <AracKarsilastirmaGrafik />
-                            </div>
+                    {araclar.isPending ? (
+                        <Skeleton height="160px" />
+                    ) : liste.length ? (
+                        <div className={styles.aracGrid}>
+                            {liste.map((a) => (
+                                <AracKarti key={a.id} arac={a} />
+                            ))}
                         </div>
-                    </div>
-                )
-            }
-
-            {/* Modallar */}
-            <AracEkleFormu acik={formlar.arac} kapat={() => toggleForm('arac', false)} />
-            <BakimEkleFormu acik={formlar.bakim} kapat={() => toggleForm('bakim', false)} />
-            <HarcamaEkleFormu acik={formlar.harcama} kapat={() => toggleForm('harcama', false)} />
-            <YakitEkleFormu acik={formlar.yakit} kapat={() => toggleForm('yakit', false)} />
-        </div >
+                    ) : (
+                        !araclar.isError && (
+                            <p className={styles.empty}>
+                                <CarFront />
+                                Henüz araç eklenmemiş.
+                            </p>
+                        )
+                    )}
+                </section>
+            )}
+            {kayit && (
+                <section className={styles.panel}>
+                    <label className={styles.selector}>
+                        Araç
+                        <select value={aracId || ''} onChange={(e) => param('arac', e.target.value)}>
+                            {!liste.length && <option value="">Araç bulunmuyor</option>}
+                            {liste.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                    {a.plaka} · {a.marka} {a.model}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    {detay.isFetching && !detay.data ? (
+                        <Skeleton height="95px" />
+                    ) : detay.isError ? (
+                        <p role="alert">{detay.error.message}</p>
+                    ) : (
+                        <KayitListesi tur={sayfa} kayitlar={detay.data?.[kayit.alan]} />
+                    )}
+                </section>
+            )}
+            {sayfa === 'raporlar' &&
+                (liste.length ? (
+                    <Suspense fallback={<Skeleton height="180px" />}>
+                        <FiloRaporlari aracId={aracId} />
+                    </Suspense>
+                ) : (
+                    !araclar.isPending && <p className={styles.empty}>Raporlar için araç kaydı gerekiyor.</p>
+                ))}
+            {modal === 'arac' && <AracEkleFormu acik kapat={kapat} onSuccess={kaydedildi} />}
+            {modal === 'bakim' && (
+                <BakimEkleFormu
+                    acik
+                    kapat={kapat}
+                    onSuccess={kaydedildi}
+                    aracId={kayit ? aracId : undefined}
+                />
+            )}
+            {modal === 'harcama' && (
+                <HarcamaEkleFormu
+                    kapat={kapat}
+                    onSuccess={kaydedildi}
+                    aracId={kayit ? aracId : undefined}
+                />
+            )}
+        </div>
     )
 }

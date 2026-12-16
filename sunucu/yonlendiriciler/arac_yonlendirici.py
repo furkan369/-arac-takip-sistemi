@@ -22,7 +22,7 @@ router = APIRouter()
 def arac_olustur(
     arac: AracOlustur,
     db: Session = Depends(veritabani_baglantisi_al),
-    # kullanici: Kullanicilar = Depends(mevcut_kullanici_al)  # GEÇİCİ DEVRE DIŞI
+    kullanici: Kullanicilar = Depends(mevcut_kullanici_al)
 ):
     """
     Yeni bir araç kaydı oluşturur.
@@ -37,8 +37,7 @@ def arac_olustur(
     - **motor_no**: Motor numarası (opsiyonel)
     - **notlar**: Ekstra notlar (opsiyonel)
     """
-    # GEÇİCİ: Sabit kullanıcı ID (admin = 1)
-    return arac_servisi.arac_olustur(db, arac, kullanici_id=1)
+    return arac_servisi.arac_olustur(db, arac, kullanici_id=kullanici.id)
 
 
 @router.get("/{arac_id}", response_model=AracYanit, summary="Araç Detaylarını Getir")
@@ -77,7 +76,8 @@ def araclari_listele(
 def arac_guncelle(
     arac_guncelleme: AracGuncelle,
     sahiplik_arac: Araclar = Depends(arac_sahipligini_dogrula),
-    db: Session = Depends(veritabani_baglantisi_al)
+    db: Session = Depends(veritabani_baglantisi_al),
+    kullanici: Kullanicilar = Depends(mevcut_kullanici_al)
 ):
     """
     Mevcut bir aracın bilgilerini günceller.
@@ -86,14 +86,15 @@ def arac_guncelle(
     - **arac_id**: Güncellenecek araç ID
     - Tüm alanlar opsiyoneldir, sadece gönderilen alanlar güncellenir
     """
-    return arac_servisi.arac_guncelle(db, sahiplik_arac.id, arac_guncelleme)
+    return arac_servisi.arac_guncelle(db, sahiplik_arac.id, arac_guncelleme, kullanici.id)
 
 
 @router.patch("/{arac_id}/kilometre", response_model=AracYanit, summary="Kilometre Güncelle")
 def kilometre_guncelle(
     km_bilgisi: KilometreGuncelle,
     sahiplik_arac: Araclar = Depends(arac_sahipligini_dogrula),
-    db: Session = Depends(veritabani_baglantisi_al)
+    db: Session = Depends(veritabani_baglantisi_al),
+    kullanici: Kullanicilar = Depends(mevcut_kullanici_al)
 ):
     """
     Aracın kilometre bilgisini günceller.
@@ -102,7 +103,7 @@ def kilometre_guncelle(
     - **arac_id**: Araç ID
     - **km**: Yeni kilometre değeri (mevcut değerden büyük olmalı)
     """
-    return arac_servisi.arac_kilometre_guncelle(db, sahiplik_arac.id, km_bilgisi.km)
+    return arac_servisi.arac_kilometre_guncelle(db, sahiplik_arac.id, km_bilgisi.yeni_km, kullanici.id)
 
 
 @router.delete("/{arac_id}", summary="Araç Sil")

@@ -6,8 +6,9 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
+import { aracListesi } from '../../servisler/filo'
 import { X } from 'lucide-react'
-import { bakimServisi, aracServisi } from '../../servisler/api'
+import { bakimServisi } from '../../servisler/api'
 import styles from '../Form.module.css'
 
 // Zod Şeması
@@ -22,13 +23,12 @@ const bakimSema = z.object({
     sonraki_bakim_km: z.number().int().min(0).optional(),
 })
 
-export default function BakimEkleFormu({ acik, kapat, onSuccess }) {
+export default function BakimEkleFormu({ acik, kapat, onSuccess, aracId }) {
     const queryClient = useQueryClient()
 
     // Araçları çek
     const { data: araclar } = useQuery({
-        queryKey: ['araclar'],
-        queryFn: aracServisi.tumunuGetir,
+        ...aracListesi,
         enabled: acik,
         staleTime: 1000 * 60,
     })
@@ -36,7 +36,8 @@ export default function BakimEkleFormu({ acik, kapat, onSuccess }) {
     const { register, handleSubmit, formState: { errors }, reset } = useForm({
         resolver: zodResolver(bakimSema),
         defaultValues: {
-            tarih: new Date().toISOString().split('T')[0],
+            arac_id: aracId,
+            tarih: new Date().toLocaleDateString('sv-SE'),
             km: 0,
             tutar: 0,
         },
@@ -45,7 +46,7 @@ export default function BakimEkleFormu({ acik, kapat, onSuccess }) {
     const mutation = useMutation({
         mutationFn: bakimServisi.olustur,
         onSuccess: () => {
-            queryClient.invalidateQueries(['bakimlar'])
+            queryClient.invalidateQueries()
             reset()
             kapat()
             if (onSuccess) onSuccess()
@@ -161,7 +162,7 @@ export default function BakimEkleFormu({ acik, kapat, onSuccess }) {
                             id="sonraki_bakim_km"
                             type="number"
                             placeholder="60000"
-                            {...register('sonraki_bakim_km', { valueAsNumber: true })}
+                            {...register('sonraki_bakim_km', { setValueAs: v => v === '' ? undefined : Number(v) })}
                         />
                     </div>
 

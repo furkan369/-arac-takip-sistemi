@@ -1,0 +1,184 @@
+.dialog {
+    position: fixed;
+    inset: 0;
+    width: min(620px, calc(100% - 28px));
+    max-height: calc(100dvh - 28px);
+    overflow: auto;
+    margin: auto;
+    padding: 0;
+    color: var(--renk-metin-birincil);
+    background: var(--renk-kart);
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 21px;
+    box-shadow: 0 16px 55px #1d143a40;
+}
+.dialog::backdrop {
+    background: rgba(37, 29, 68, 0.52);
+    backdrop-filter: blur(5px);
+}
+.dialog header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 22px 27px 17px;
+    border-bottom: 1px solid var(--renk-outline-variant);
+}
+.icon {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    background: var(--renk-birincil-acik);
+    color: var(--renk-birincil);
+    border-radius: 15px;
+}
+.dialog h2 {
+    margin: 0;
+    font-size: 23px;
+    letter-spacing: -0.04em;
+}
+.dialog header p {
+    font-size: 13px;
+    color: var(--renk-metin-ikincil);
+    margin: 2px 0 0;
+}
+.dialog header button {
+    margin-left: auto;
+    align-self: flex-start;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 5px;
+}
+.dialog form {
+    padding: 18px 27px 23px;
+    display: grid;
+    gap: 22px;
+}
+.dialog fieldset {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    display: grid;
+    gap: 13px;
+}
+.dialog legend {
+    float: left;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: var(--renk-birincil-acik);
+    width: 100%;
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-weight: 700;
+    font-size: 14px;
+}
+.dialog legend svg {
+    color: var(--renk-birincil);
+}
+.dialog label {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 650;
+    min-width: 0;
+}
+.row,
+.detailRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+.detailRow {
+    grid-template-columns: 0.72fr 1.28fr;
+}
+.input {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.input svg,
+.input b {
+    position: absolute;
+    left: 12px;
+    width: 16px;
+    height: 16px;
+    color: var(--renk-metin-ikincil);
+    pointer-events: none;
+}
+.input:has(textarea) svg {
+    top: 13px;
+}
+.input :is(select, input, textarea) {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid var(--renk-outline);
+    border-radius: 10px;
+    background: var(--renk-kart);
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 480;
+    padding: 10px 11px 10px 36px;
+    min-height: 43px;
+}
+.input textarea {
+    resize: vertical;
+    min-height: 80px;
+}
+.dialog fieldset > label :is(input, select),
+.dialog fieldset > div > label > :is(input, select) {
+    min-width: 0;
+    width: 100%;
+    min-height: 43px;
+    padding: 9px 11px;
+    border: 1px solid var(--renk-outline);
+    border-radius: 10px;
+    background: var(--renk-kart);
+    color: inherit;
+    font: inherit;
+}
+.dialog small {
+    justify-self: end;
+    color: var(--renk-metin-ikincil);
+    font-size: 11px;
+}
+.dialog footer {
+    display: flex;
+    gap: 18px;
+    border-top: 1px solid var(--renk-outline-variant);
+    padding-top: 17px;
+}
+.dialog footer button {
+    flex: 1;
+}
+.error {
+    color: var(--renk-hata);
+}
+@media (max-width: 600px) {
+    .row,
+    .detailRow {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    .dialog form,
+    .dialog header {
+        padding-inline: 17px;
+    }
+    .dialog h2 {
+        font-size: 20px;
+    }
+    .dialog header {
+        gap: 10px;
+    }
+    .dialog .icon {
+        width: 40px;
+        height: 40px;
+    }
+    .dialog form {
+        gap: 15px;
+    }
+}

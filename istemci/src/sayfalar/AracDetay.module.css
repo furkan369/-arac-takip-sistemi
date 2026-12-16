@@ -1,253 +1,236 @@
-/* Araç Detay Sayfası - Material 3 */
-
-.container {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    animation: fadeIn 0.3s ease-in-out;
+.detail {
+    display: grid;
+    gap: 21px;
+    min-width: 0;
 }
-
-/* Header */
+.header,
+.panel {
+    background: var(--renk-kart);
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 18px;
+    box-shadow: var(--golge-1);
+}
 .header {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: white;
-    padding: 24px;
-    border-radius: var(--radius-2xl);
-    box-shadow: var(--golge-1);
-}
-
-.headerInfo {
-    display: flex;
     align-items: center;
     gap: 16px;
+    padding: 21px;
 }
-
-.backButton {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-full);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+.back,
+.menu summary {
+    display: grid;
+    place-items: center;
     border: 1px solid var(--renk-outline-variant);
-    background: transparent;
-    color: var(--renk-metin-birincil);
-    cursor: pointer;
-    transition: all var(--transition-fast);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--renk-kart);
+    color: inherit;
 }
-
-.backButton:hover {
-    background: var(--renk-yuzey-variant);
-    border-color: var(--renk-outline);
+.title {
+    min-width: 0;
 }
-
-.title h1 {
-    font-size: 24px;
-    font-weight: 600;
-    color: var(--renk-metin-birincil);
-    margin: 0;
+.title > div {
     display: flex;
+    gap: 11px;
     align-items: center;
-    gap: 12px;
+    flex-wrap: wrap;
 }
-
-.plakaBadge {
+.title span {
+    font-size: 17px;
+    font-weight: 720;
+    letter-spacing: 0.005em;
+    padding: 3px 11px;
+    border-radius: 20px;
     background: var(--renk-birincil-acik);
     color: var(--renk-birincil);
-    padding: 4px 12px;
-    border-radius: var(--radius-md);
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
 }
-
-.subtitle {
+.title h1 {
+    font-size: clamp(21px, 2vw, 30px);
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+    margin: 0;
+}
+.title p,
+.description small,
+.amount small {
+    font-size: 13px;
     color: var(--renk-metin-ikincil);
-    margin: 4px 0 0 0;
-    font-size: 14px;
 }
-
-/* KPIs (İstatistik Kartları) */
-.kpiGrid {
+.title p {
+    margin: 5px 0 0;
+}
+.menu {
+    position: relative;
+    margin-left: auto;
+}
+.menu summary {
+    width: 35px;
+    height: 35px;
+    border-radius: 9px;
+    list-style: none;
+}
+.menu summary::-webkit-details-marker {
+    display: none;
+}
+.menu > div {
+    position: absolute;
+    z-index: 5;
+    right: 0;
+    top: calc(100% + 4px);
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 16px;
-}
-
-.kpiCard {
-    background: white;
-    padding: 20px;
-    border-radius: var(--radius-xl);
-    box-shadow: var(--golge-1);
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    transition: transform var(--transition-normal);
-}
-
-.kpiCard:hover {
-    transform: translateY(-2px);
+    min-width: 145px;
+    padding: 6px;
+    border-radius: 11px;
+    background: var(--renk-kart);
+    border: 1px solid var(--renk-outline-variant);
     box-shadow: var(--golge-2);
 }
-
-.kpiIcon {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-lg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 24px;
-}
-
-.kpiInfo h3 {
+.menu a {
+    color: inherit;
+    padding: 7px 10px;
+    text-decoration: none;
     font-size: 14px;
-    font-weight: 500;
-    color: var(--renk-metin-ikincil);
-    margin: 0 0 4px 0;
 }
-
-.kpiInfo p {
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--renk-metin-birincil);
-    margin: 0;
+.menu a:hover {
+    background: var(--renk-birincil-acik);
 }
-
-/* Tabs */
-.tabsContainer {
-    background: white;
-    border-radius: var(--radius-2xl);
-    padding: 24px;
-    box-shadow: var(--golge-1);
-    min-height: 400px;
+.kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 15px;
 }
-
-.tabsHeader {
+.panel {
+    overflow: hidden;
+}
+.tabs {
     display: flex;
-    gap: 8px;
+    gap: 12px;
     border-bottom: 1px solid var(--renk-outline-variant);
-    margin-bottom: 24px;
+    padding: 0 15px;
+    overflow: auto;
 }
-
-.tabButton {
-    padding: 12px 24px;
-    background: transparent;
-    border: none;
+.tabs button {
+    border: 0;
+    background: none;
+    color: inherit;
+    white-space: nowrap;
+    border-bottom: 3px solid transparent;
+    padding: 15px 10px 11px;
+    font: inherit;
     font-size: 14px;
-    font-weight: 600;
-    color: var(--renk-metin-ikincil);
-    cursor: pointer;
-    position: relative;
-    transition: all var(--transition-fast);
+    font-weight: 650;
 }
-
-.tabButton:hover {
-    background: var(--renk-yuzey-variant);
-    color: var(--renk-metin-birincil);
-}
-
-.tabButton.active {
+.tabs button[aria-current] {
+    border-color: var(--renk-birincil);
     color: var(--renk-birincil);
 }
-
-.tabButton.active::after {
-    content: '';
-    position: absolute;
-    bottom: -1px;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--renk-birincil);
-    border-radius: 2px 2px 0 0;
-}
-
-/* Tab Content - Lists */
-.listContainer {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.listItem {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 16px;
-    border: 1px solid var(--renk-outline-variant);
-    border-radius: var(--radius-lg);
-    transition: all var(--transition-fast);
-}
-
-.listItem:hover {
-    background: var(--renk-yuzey-acik);
-    border-color: var(--renk-outline);
-}
-
-.itemLeft {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-.itemIcon {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-full);
-    background: var(--renk-yuzey-variant);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--renk-metin-birincil);
-}
-
-.itemInfo h4 {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--renk-metin-birincil);
-    margin: 0 0 4px 0;
-}
-
-.itemInfo p {
-    font-size: 14px;
-    color: var(--renk-metin-ikincil);
+.list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 10px;
     margin: 0;
 }
-
-.itemRight {
-    text-align: right;
+.panel .list,
+.summary,
+.panel .empty {
+    padding: 20px;
 }
-
-.amount {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--renk-metin-birincil);
+.list li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 14px;
+    padding: 15px;
+    background: linear-gradient(115deg, var(--renk-kart), var(--renk-yuzey));
+    min-width: 0;
 }
-
-.date {
-    font-size: 12px;
-    color: var(--renk-metin-ikincil);
+.list li:hover {
+    border-color: #bfacdf;
+}
+.rowIcon {
+    display: grid;
+    place-items: center;
+    width: 43px;
+    height: 43px;
+    border-radius: 50%;
+    background: var(--renk-birincil-acik);
+    color: var(--renk-birincil);
+    flex-shrink: 0;
+}
+.description {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.description small,
+.amount small {
     display: block;
-    margin-top: 4px;
+    margin-top: 2px;
 }
-
-/* Empty State */
-.emptyState {
-    text-align: center;
-    padding: 48px;
+.amount {
+    margin-left: auto;
+    text-align: right;
+    flex-shrink: 0;
+}
+.list strong {
+    font-size: 15px;
+}
+.empty {
     color: var(--renk-metin-ikincil);
 }
-
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
+.summary {
+    display: grid;
+    gap: 10px;
+}
+.summary div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    border-bottom: 1px solid var(--renk-outline-variant);
+}
+.summary dd {
+    font-weight: 700;
+}
+@media (max-width: 767px) {
+    .kpis {
+        grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+        gap: 8px;
     }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
+    .header {
+        padding: 13px;
+        gap: 9px;
+    }
+    .back {
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+    }
+    .title span {
+        font-size: 13px;
+    }
+    .title > div {
+        gap: 5px;
+    }
+    .tabs {
+        padding: 0 6px;
+        gap: 0;
+    }
+    .tabs button {
+        font-size: 12px;
+        padding: 12px 7px;
+    }
+    .panel .list {
+        padding: 10px;
+    }
+    .list li {
+        padding: 10px;
+        gap: 9px;
+    }
+    .rowIcon {
+        width: 32px;
+        height: 32px;
     }
 }

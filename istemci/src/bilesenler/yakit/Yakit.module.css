@@ -1,0 +1,300 @@
+.sayfa,
+.analiz {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+}
+.sayfa h1,
+.sayfa h2 {
+    line-height: 1.22;
+    letter-spacing: -0.035em;
+}
+.sayfa h1 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 30px;
+    margin: 0;
+}
+.sayfa h2 {
+    font-size: 20px;
+    margin: 0;
+}
+.sekmeler {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    background: var(--renk-kart);
+    padding: 6px;
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 14px;
+    width: fit-content;
+}
+.sekmeler button {
+    border: 0;
+    background: none;
+    color: var(--renk-metin-ikincil);
+    padding: 10px 14px;
+    border-radius: 9px;
+    font: inherit;
+    font-weight: 650;
+}
+.sekmeler button[aria-current] {
+    background: var(--renk-birincil-acik);
+    color: var(--renk-birincil);
+}
+.kart,
+.verim,
+.oneri {
+    background: var(--renk-kart);
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 18px;
+    padding: clamp(14px, 2vw, 24px);
+    box-shadow: var(--golge-1);
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
+.tarama {
+    padding: clamp(18px, 3.6vw, 42px);
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    border: 1px dashed var(--renk-outline);
+    text-align: center;
+    border-radius: 15px;
+    background: linear-gradient(150deg, var(--renk-birincil-acik), var(--renk-kart));
+}
+.tarama p,
+.silik {
+    color: var(--renk-metin-ikincil);
+}
+.vurguIkon {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    color: var(--renk-birincil);
+    background: var(--renk-birincil-acik);
+}
+.butonlar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+.yukleme {
+    position: relative;
+    display: inline-grid;
+    overflow: hidden;
+    border-radius: 12px;
+    cursor: pointer;
+}
+.yukleme input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    margin: 0;
+}
+.yukleme:focus-within {
+    outline: 3px solid var(--renk-birincil);
+    outline-offset: 2px;
+}
+.yukleme:has(:disabled) {
+    opacity: 0.6;
+    cursor: wait;
+}
+.metinButon {
+    justify-self: start;
+    border: 0;
+    background: none;
+    color: var(--renk-birincil);
+    font: inherit;
+    font-weight: 650;
+    padding: 5px 0;
+    text-decoration: underline;
+}
+.tarama .metinButon {
+    justify-self: center;
+}
+.bilgi,
+.uyari {
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--renk-birincil-acik);
+}
+.uyari {
+    background: var(--renk-uyari-acik);
+    color: var(--renk-metin-birincil);
+}
+.onay,
+.onay fieldset,
+.tamamlama,
+.sayfa label:not(.yukleme) {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+.onay {
+    gap: 15px;
+}
+.onay fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    gap: 14px;
+}
+.onay > button {
+    justify-self: start;
+}
+.onay .fisBaslik,
+.tamamlama {
+    border: 1px solid var(--renk-outline-variant);
+    padding: 15px;
+    border-radius: 13px;
+    background: var(--renk-yuzey);
+}
+.fisBaslik h2,
+.tamamlama label span,
+.depo legend,
+.verim h2,
+.oneri h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.fisBaslik h2 svg {
+    color: var(--renk-basari);
+}
+.sayfa :is(input:not([type='file']):not([type='radio']):not([type='checkbox']), select, textarea) {
+    font: inherit;
+    color: inherit;
+    background: var(--renk-kart);
+    border: 1px solid var(--renk-outline);
+    border-radius: 10px;
+    padding: 9px 12px;
+    width: 100%;
+    min-width: 0;
+}
+.sayfa summary {
+    cursor: pointer;
+    font-weight: 650;
+}
+.sayfa summary + * {
+    margin-top: 10px;
+}
+.alanlar,
+.ikiSutun,
+.metrikler {
+    display: grid;
+    gap: 13px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.metrikler {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.sayfa :is(.secim, .depo label) {
+    display: flex !important;
+    align-items: center;
+    gap: 9px;
+}
+.depo legend {
+    font-weight: 650;
+    margin-bottom: 6px;
+}
+.depo input,
+.secim input {
+    accent-color: var(--renk-birincil);
+    width: 17px;
+    height: 17px;
+}
+.verim {
+    background: var(--renk-basari-acik);
+}
+.oneri {
+    background: var(--renk-birincil-acik);
+}
+.oneri ul {
+    padding-left: 21px;
+}
+.aracSec {
+    width: min(100%, 380px);
+}
+.dolum {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 12px;
+}
+.gecmis {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+}
+.gecmis li {
+    display: grid;
+    gap: 10px;
+    border: 1px solid var(--renk-outline-variant);
+    border-radius: 12px;
+    padding: 12px;
+}
+.gecmisBaslik {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.gecmisBaslik > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.tutar {
+    margin-left: auto;
+    text-align: right;
+    flex-shrink: 0;
+}
+.tutar small {
+    display: block;
+}
+@media (max-width: 1160px) {
+    .metrikler {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 570px) {
+    .alanlar,
+    .ikiSutun {
+        grid-template-columns: 1fr;
+    }
+    .sekmeler button {
+        font-size: 13px;
+        padding: 8px;
+    }
+    .sayfa h1 {
+        font-size: 25px;
+    }
+    .onay > button,
+    .tarama .yukleme,
+    .tarama .butonlar {
+        width: 100%;
+    }
+}
+@media (max-width: 360px) {
+    .metrikler {
+        grid-template-columns: 1fr;
+    }
+    .gecmisBaslik {
+        flex-wrap: wrap;
+    }
+    .tutar {
+        margin-left: 0;
+    }
+}

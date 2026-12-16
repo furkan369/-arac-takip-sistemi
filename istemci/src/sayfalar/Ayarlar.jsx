@@ -2,7 +2,7 @@
  * Profil ve Ayarlar Sayfası
  * Kullanıcı bilgileri ve şifre değiştirme
  */
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { profilServisi } from '../servisler/api'
 import { User, Shield, Key, Save, Mail, AlertCircle, Loader2 } from 'lucide-react'
@@ -12,7 +12,7 @@ export default function Ayarlar() {
     const queryClient = useQueryClient()
 
     // Profil Form State
-    const [profilForm, setProfilForm] = useState({ ad_soyad: '' })
+    const [profilTaslagi, setProfilForm] = useState(null)
     const [profilMesaj, setProfilMesaj] = useState({ tip: '', metin: '' })
 
     // Şifre Form State
@@ -26,23 +26,18 @@ export default function Ayarlar() {
         staleTime: Infinity
     })
 
-    // Bilgiler yüklenince form'u doldur
-    useEffect(() => {
-        if (kullanici) {
-            setProfilForm({ ad_soyad: kullanici.ad_soyad })
-        }
-    }, [kullanici])
+    const profilForm = profilTaslagi ?? { ad_soyad: kullanici?.ad_soyad || '' }
 
     // Profil Güncelleme
     const profilMutation = useMutation({
         mutationFn: profilServisi.guncelle,
         onSuccess: () => {
-            queryClient.invalidateQueries(['me'])
+            queryClient.invalidateQueries({ queryKey: ['me'] })
             setProfilMesaj({ tip: 'basari', metin: 'Profil bilgileri güncellendi ✅' })
             setTimeout(() => setProfilMesaj({ tip: '', metin: '' }), 3000)
         },
         onError: (err) => {
-            setProfilMesaj({ tip: 'hata', metin: err.response?.data?.detail || 'Güncelleme başarısız' })
+            setProfilMesaj({ tip: 'hata', metin: err.message || 'Güncelleme başarısız' })
         }
     })
 
@@ -55,7 +50,7 @@ export default function Ayarlar() {
             setTimeout(() => setSifreMesaj({ tip: '', metin: '' }), 3000)
         },
         onError: (err) => {
-            setSifreMesaj({ tip: 'hata', metin: err.response?.data?.detail || 'Şifre değiştirilemedi' })
+            setSifreMesaj({ tip: 'hata', metin: err.message || 'Şifre değiştirilemedi' })
         }
     })
 
@@ -71,8 +66,8 @@ export default function Ayarlar() {
             setSifreMesaj({ tip: 'hata', metin: 'Lütfen tüm alanları doldurun' })
             return
         }
-        if (sifreForm.yeni_sifre.length < 6) {
-            setSifreMesaj({ tip: 'hata', metin: 'Yeni şifre en az 6 karakter olmalı' })
+        if (sifreForm.yeni_sifre.length < 8) {
+            setSifreMesaj({ tip: 'hata', metin: 'Yeni şifre en az 8 karakter olmalı' })
             return
         }
         sifreMutation.mutate(sifreForm)

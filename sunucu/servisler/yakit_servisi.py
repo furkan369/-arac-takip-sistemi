@@ -6,67 +6,36 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_, func
 from fastapi import HTTPException, status
 from sunucu.modeller.yakit_takibi import Yakit_Takibi
-from sunucu.modeller.arac import Araclar
+from sunucu.servisler.servis_bakim import arac_kilitle
+from sunucu.servisler.yakit_analizi import analiz_verisi
 from sunucu.semalar.yakit_sema import YakitOlustur, YakitGuncelle, TuketimAnalizi, IstasyonAnalizi
 from typing import List
 from decimal import Decimal
 
 
+def yakit_kaydi_ekle(db, yakit_bilgileri):
+    kayit = Yakit_Takibi(**yakit_bilgileri.model_dump())
+    db.add(kayit)
+    db.flush()
+    return kayit
+
+
+def tuketimleri_yenile(db, arac_id):
+    kayitlar, araliklar, _ = analiz_verisi(db, arac_id)
+    tuketimler = {a["yakit_id"]: a["tuketim"] for a in araliklar}
+    for kayit in kayitlar:
+        deger = tuketimler.get(kayit.id)
+        # Eski sütunun saklama aralığını koru. Ayrıntılı analiz ham değerleri hesaplar.
+        kayit.ortalama_tuketim = round(deger, 2) if deger is not None and deger < Decimal("999.995") else None
+
+
 def yakit_kaydi_olustur(db: Session, yakit_bilgileri: YakitOlustur) -> Yakit_Takibi:
-    """
-    Yeni bir yakıt kaydı oluşturur ve ortalama tüketimi hesaplar.
-    
-    Args:
-        db: Veritabanı session'ı
-        yakit_bilgileri: Oluşturulacak yakıt bilgileri
-        
-    Returns:
-        Yakit_Takibi: Oluşturulan yakıt kaydı nesnesi
-        
-    Raises:
-        HTTPException: Araç bulunamazsa
-    """
-    # Araç kontrolü
-    arac = db.query(Araclar).filter(
-        and_(
-            Araclar.id == yakit_bilgileri.arac_id,
-            Araclar.silinmis_mi == False
-        )
-    ).first()
-    
-    if not arac:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"ID {yakit_bilgileri.arac_id} ile araç bulunamadı"
-        )
-    
-    # Yeni yakıt kaydı oluştur
-    yeni_kayit = Yakit_Takibi(**yakit_bilgileri.model_dump())
-    
-    # Ortalama tüketim hesapla (tam depo ise)
-    if yakit_bilgileri.tam_depo:
-        # Bir önceki tam depo kaydını bul
-        onceki_kayit = db.query(Yakit_Takibi).filter(
-            and_(
-                Yakit_Takibi.arac_id == yakit_bilgileri.arac_id,
-                Yakit_Takibi.tam_depo == True,
-                Yakit_Takibi.km < yakit_bilgileri.km,
-                Yakit_Takibi.silinmis_mi == False
-            )
-        ).order_by(Yakit_Takibi.km.desc()).first()
-        
-        if onceki_kayit:
-            # Gidilen mesafe
-            mesafe = yakit_bilgileri.km - onceki_kayit.km
-            if mesafe > 0:
-                # Ortalama tüketim = (Alınan yakıt * 100) / Mesafe
-                yeni_kayit.ortalama_tuketim = (yakit_bilgileri.litre * 100) / mesafe
-    
-    db.add(yeni_kayit)
+    arac_kilitle(db, yakit_bilgileri.arac_id)
+    kayit = yakit_kaydi_ekle(db, yakit_bilgileri)
+    tuketimleri_yenile(db, kayit.arac_id)
     db.commit()
-    db.refresh(yeni_kayit)
-    
-    return yeni_kayit
+    db.refresh(kayit)
+    return kayit
 
 
 def yakit_kaydi_getir(db: Session, yakit_id: int) -> Yakit_Takibi:
@@ -122,7 +91,7 @@ def arac_yakit_kayitlari_getir(
             Yakit_Takibi.arac_id == arac_id,
             Yakit_Takibi.silinmis_mi == False
         )
-    ).order_by(Yakit_Takibi.tarih.desc()).offset(atlama).limit(limit).all()
+    ).order_by(Yakit_Takibi.tarih.desc(), Yakit_Takibi.km.desc(), Yakit_Takibi.id.desc()).offset(atlama).limit(limit).all()
 
 
 def yakit_kaydi_guncelle(db: Session, yakit_id: int, yakit_bilgileri: YakitGuncelle) -> Yakit_Takibi:
@@ -139,6 +108,7 @@ def yakit_kaydi_guncelle(db: Session, yakit_id: int, yakit_bilgileri: YakitGunce
     """
     kayit = yakit_kaydi_getir(db, yakit_id)
     
+    arac_kilitle(db, kayit.arac_id)
     # Güncellenecek verileri al
     guncelleme_verisi = yakit_bilgileri.model_dump(exclude_unset=True)
     
@@ -146,6 +116,8 @@ def yakit_kaydi_guncelle(db: Session, yakit_id: int, yakit_bilgileri: YakitGunce
     for alan, deger in guncelleme_verisi.items():
         setattr(kayit, alan, deger)
     
+    db.flush()
+    tuketimleri_yenile(db, kayit.arac_id)
     db.commit()
     db.refresh(kayit)
     
@@ -165,7 +137,10 @@ def yakit_kaydi_sil(db: Session, yakit_id: int) -> dict:
     """
     kayit = yakit_kaydi_getir(db, yakit_id)
     
+    arac_kilitle(db, kayit.arac_id)
     kayit.silinmis_mi = True
+    db.flush()
+    tuketimleri_yenile(db, kayit.arac_id)
     db.commit()
     
     return {"mesaj": "Yakıt kaydı başarıyla silindi"}
@@ -182,45 +157,15 @@ def ortalama_tuketim_hesapla(db: Session, arac_id: int) -> TuketimAnalizi:
     Returns:
         TuketimAnalizi: Yakıt tüketim analizi sonucu
     """
-    # Tüm kayıtları al
-    kayitlar = db.query(Yakit_Takibi).filter(
-        and_(
-            Yakit_Takibi.arac_id == arac_id,
-            Yakit_Takibi.silinmis_mi == False
-        )
-    ).order_by(Yakit_Takibi.km).all()
-    
-    if not kayitlar:
-        return TuketimAnalizi(
-            ortalama_tuketim=Decimal("0"),
-            toplam_yakit=Decimal("0"),
-            toplam_harcama=Decimal("0"),
-            toplam_mesafe=0,
-            kayit_sayisi=0
-        )
-    
-    # Toplamları hesapla
-    toplam_yakit = sum(k.litre for k in kayitlar)
-    toplam_harcama = sum(k.toplam_tutar for k in kayitlar)
-    kayit_sayisi = len(kayitlar)
-    
-    # İlk ve son kayıt arası mesafe
-    ilk_kayit = kayitlar[0]
-    son_kayit = kayitlar[-1]
-    toplam_mesafe = son_kayit.km - ilk_kayit.km
-    
-    # Ortalama tüketim hesapla
-    if toplam_mesafe > 0:
-        ortalama_tuketim = (toplam_yakit * 100) / toplam_mesafe
-    else:
-        ortalama_tuketim = Decimal("0")
-    
+    kayitlar, araliklar, _ = analiz_verisi(db, arac_id)
+    mesafe = sum(a["mesafe"] for a in araliklar)
+    tuketim = sum(a["litre"] for a in araliklar) * 100 / mesafe if mesafe else Decimal(0)
     return TuketimAnalizi(
-        ortalama_tuketim=Decimal(str(round(ortalama_tuketim, 2))),
-        toplam_yakit=Decimal(str(toplam_yakit)),
-        toplam_harcama=Decimal(str(toplam_harcama)),
-        toplam_mesafe=toplam_mesafe,
-        kayit_sayisi=kayit_sayisi
+        ortalama_tuketim=round(tuketim, 2),
+        toplam_yakit=sum((k.litre for k in kayitlar), Decimal(0)),
+        toplam_harcama=sum((k.toplam_tutar for k in kayitlar), Decimal(0)),
+        toplam_mesafe=mesafe,
+        kayit_sayisi=len(kayitlar),
     )
 
 

@@ -41,7 +41,7 @@ export default function Layout() {
                     setMobilMenuAcik={setMobilMenuAcik}
                 />
 
-                <main style={{ flex: 1, padding: '24px', maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
+                <main className={styles.icerik}>
                     <Outlet />
                 </main>
             </div>

@@ -17,7 +17,7 @@ class Araclar(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     
     # Foreign Key - Kullanıcı İlişkisi
-    kullanici_id = Column(Integer, ForeignKey("kullanicilar.id", ondelete="CASCADE"), nullable=False, index=True, comment="Araç sahibi kullanıcı")
+    kullanici_id = Column(Integer, ForeignKey("kullanicilar.id", ondelete="CASCADE"), nullable=True, index=True, comment="Araç sahibi kullanıcı")
     
     # Arac Bilgileri
     plaka = Column(String(20), unique=True, nullable=False, index=True, comment="Arac plakasi")

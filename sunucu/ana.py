@@ -2,11 +2,12 @@
 FastAPI Uygulama Giris Noktasi
 Ana uygulama ve temel endpoint'leri icerir.
 """
-from fastapi import FastAPI, Depends, Request
+from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy.orm import Session
-from sunucu.veritabani import veritabani_baglantisi_al, engine, Base
+from sunucu.veritabani import veritabani_baglantisi_al
 from sunucu.ayarlar import ayarlar
 
 # FastAPI uygulama instance'i
@@ -18,45 +19,22 @@ uygulama = FastAPI(
 )
 
 
-# ÖZEL CORS Middleware - OPTIONS İsteklerini Middleware Seviyesinde Yakala
-class ForceCorsMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        # 1. OPTIONS İsteği mi? Direkt 200 OK Dön (Router'a gitme!)
-        if request.method == "OPTIONS":
-            response = JSONResponse(content="OK")
-        else:
-            # 2. Değilse normal işleyişe devam et
-            try:
-                response = await call_next(request)
-            except Exception as e:
-                print(f"Hata yakalandi: {e}")
-                response = JSONResponse(
-                    content={"detail": "Sunucu Hatasi"}, 
-                    status_code=500
-                )
-        
-        # 3. Headers'ı ZORLA Ekle (Her durumda)
-        origin = request.headers.get("origin")
-        
-        # Eğer Origin varsa onu geri yansıt (Regex yerine dinamik çözüm)
-        if origin:
-            response.headers["Access-Control-Allow-Origin"] = origin
-        else:
-            response.headers["Access-Control-Allow-Origin"] = "*"
-            
-        response.headers["Access-Control-Allow-Credentials"] = "true"
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
-        response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, Accept, Origin, X-Requested-With"
-        
-        return response
+uygulama.add_middleware(
+    CORSMiddleware,
+    allow_origins=[koken.strip() for koken in ayarlar.ISTEMCI_KOKENLERI.split(",") if koken.strip()],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
-# Middleware'i ekle (En üstte!)
-uygulama.add_middleware(ForceCorsMiddleware)
-
-# @uygulama.middleware("http")  <-- Manuel middleware devre dışı bırakıldı
-# async def log_requests(request: Request, call_next):
-#     ... (kodun geri kalanı)
+@uygulama.exception_handler(RequestValidationError)
+async def gecersiz_istek(_: Request, hata: RequestValidationError):
+    alanlar = ("loc", "msg", "type")
+    return JSONResponse(status_code=422, content={
+        "detail": [{alan: sorun[alan] for alan in alanlar} for sorun in hata.errors()],
+    })
 
 
 @uygulama.on_event("startup")
@@ -65,15 +43,15 @@ async def baslangic():
     Uygulama baslatildiginda calisir.
     Veritabani baglantisini kontrol eder.
     """
-    print("🚀 Uygulama baslatiliyor...")
-    print(f"📊 Hata ayiklama modu: {ayarlar.HATA_AYIKLAMA_MODU}")
-    print(f"🗄️  Veritabani: {ayarlar.VERITABANI_ADI}")
+    print("Uygulama baslatiliyor...")
+    print(f"Hata ayiklama modu: {ayarlar.HATA_AYIKLAMA_MODU}")
+    print(f"Veritabani: {ayarlar.VERITABANI_ADI}")
 
 
 @uygulama.on_event("shutdown")
 async def kapanis():
     """Uygulama kapatildiginda calisir."""
-    print("👋 Uygulama kapatiliyor...")
+    print("Uygulama kapatiliyor...")
 
 
 @uygulama.get("/")
@@ -109,8 +87,8 @@ async def saglik_kontrol(db: Session = Depends(veritabani_baglantisi_al)):
         from sqlalchemy import text
         db.execute(text("SELECT 1"))
         veritabani_durumu = "Bagli"
-    except Exception as e:
-        veritabani_durumu = f"Baglanti hatasi: {str(e)}"
+    except Exception:
+        raise HTTPException(503, "Veritabanına ulaşılamıyor.") from None
     
     return {
         "durum": "Calisiyor",
@@ -126,9 +104,10 @@ from sunucu.yonlendiriciler import (
     harcama_yonlendirici,
     yakit_yonlendirici,
     istatistik_yonlendirici,
-    istatistik_yonlendirici,
     auth_yonlendirici,
-    kullanici_yonlendirici
+    kullanici_yonlendirici,
+    servis_yonlendirici,
+    aracim_yonlendirici,
 )
 
 # Router'ları uygulamaya dahil et
@@ -175,10 +154,5 @@ uygulama.include_router(
     prefix="/api/v1",
 )
 
-# TEMPORARY: Admin Import Router (Veri yüklemesi için)
-from sunucu.yonlendiriciler import admin_import
-uygulama.include_router(
-    admin_import.router,
-    prefix="/api/v1",
-    tags=["Admin - Temporary"]
-)
+uygulama.include_router(servis_yonlendirici.router, prefix="/api/v1")
+uygulama.include_router(aracim_yonlendirici.router, prefix="/api/v1")

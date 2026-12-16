@@ -1,141 +1,157 @@
-/**
- * Sidebar Bileşeni - Sol menü navigasyonu
- */
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import {
-    LayoutDashboard, Car, Wrench, Receipt, Fuel, Bell,
-    ChevronLeft, ChevronRight, LogOut, Users, Settings,
-    Moon, Sun
+    ArrowLeftRight,
+    Bell,
+    Camera,
+    CarFront,
+    ChartNoAxesColumnIncreasing,
+    ChevronLeft,
+    ChevronRight,
+    ClipboardList,
+    Fuel,
+    LayoutGrid,
+    Receipt,
+    Settings,
+    Users,
+    Warehouse,
+    Wrench,
+    X,
 } from 'lucide-react'
-import { useTema } from '../context/TemaContext'
+import { profilServisi } from '../servisler/api'
+import Marka from './Marka'
 import styles from './Sidebar.module.css'
 
+const bireyselMenuler = [
+    ['Aracım', '/aracim', CarFront],
+    ['Bakım Geçmişim', '/aracim#bakim-gecmisi', Wrench],
+    ['Yakıt Takibim', '/yakit', Fuel],
+    ['Harcamalarım', '/harcamalar', Receipt],
+    ['Bakım Hatırlatmalarım', '/aracim#bakim-planlari', ClipboardList],
+    ['Bildirimlerim', '/hatirlaticilar', Bell],
+    ['Ayarlar', '/ayarlar', Settings],
+]
+
+const servisMenuleri = (sahipMi) => [
+    ['Genel Bakış', '/servis', LayoutGrid],
+    ['Fotoğrafla Araç Tanı', '/servis#arac-tani', Camera],
+    ['Müşteri Araçları', '/servis#servis-araclari', CarFront],
+    ['Yeni Bakım Kaydı', '/servis#yeni-bakim', Wrench],
+    ['Servis Geçmişi', '/servis#servis-gecmisi', ClipboardList],
+    ...(sahipMi ? [['Personel Yönetimi', '/servis#personel-yonetimi', Users]] : []),
+    ['Ayarlar', '/ayarlar', Settings],
+]
+
+const adminMenuleri = [
+    ['Genel Bakış', '/genel-bakis', LayoutGrid],
+    ['Servis İşletmeleri', '/servis', Warehouse],
+    ['Kullanıcı Yönetimi', '/kullanicilar', Users],
+    ['Araçlar', '/araclar', CarFront],
+    ['Bakımlar', '/bakimlar', Wrench],
+    ['Harcamalar', '/harcamalar', Receipt],
+    ['Yakıt', '/yakit', Fuel],
+    ['Raporlar', '/raporlar', ChartNoAxesColumnIncreasing],
+    ['Ayarlar', '/ayarlar', Settings],
+]
+
 export default function Sidebar({ acik, setAcik, mobilMenu = false }) {
-    const location = useLocation()
-    const navigate = useNavigate()
-    const { tema, temaDegistir } = useTema()
+    const { pathname, hash } = useLocation()
+    const profil = useQuery({ queryKey: ['me'], queryFn: profilServisi.getir })
+    const kullanici = profil.data
+    const roller = kullanici?.roller || []
+    const adminMi = kullanici?.rol === 'admin' || roller.includes('platform_admin')
+    const servisSahibiMi = roller.includes('service_owner') || adminMi
+    const servisYetkilisiMi = servisSahibiMi || roller.includes('service_staff')
+    const bireyselYetkiliMi = roller.includes('individual_owner') || !servisYetkilisiMi
 
-    const menuler = [
-        { isim: 'Genel Bakış', yol: '/genel-bakis', ikon: LayoutDashboard },
-        { isim: 'Bakımlar', yol: '/bakimlar', ikon: Wrench },
-        { isim: 'Harcamalar', yol: '/harcamalar', ikon: Receipt },
-        { isim: 'Yakıt Takibi', yol: '/yakit', ikon: Fuel },
-        { isim: 'Hatırlatıcılar', yol: '/hatirlaticilar', ikon: Bell },
-        { isim: 'Ayarlar', yol: '/ayarlar', ikon: Settings },
-    ]
+    // Aktif panel modu: URL ve backend yetkisine göre belirlenir (localStorage'a güvenilmez)
+    const servisModu =
+        servisYetkilisiMi &&
+        (pathname.startsWith('/servis') ||
+            (!adminMi &&
+                (kullanici?.hesap_tipi === 'service_owner' || kullanici?.hesap_tipi === 'service_staff') &&
+                !pathname.startsWith('/aracim') &&
+                !pathname.startsWith('/yakit') &&
+                !pathname.startsWith('/harcamalar') &&
+                !pathname.startsWith('/hatirlaticilar')))
 
-    // Admin menüsü
-    const rol = localStorage.getItem('rol')
-    if (rol === 'admin') {
-        menuler.splice(1, 0, { isim: 'Kullanıcılar', yol: '/kullanicilar', ikon: Users })
+    const anaMenuler =
+        adminMi && !pathname.startsWith('/aracim') && !pathname.startsWith('/servis')
+            ? adminMenuleri
+            : servisModu
+              ? servisMenuleri(servisSahibiMi)
+              : bireyselMenuler
+
+    const gecisBaglantilari = []
+    if (servisModu && bireyselYetkiliMi) {
+        gecisBaglantilari.push(['Bireysel Panel (Aracım)', '/aracim', ArrowLeftRight])
+    } else if (!servisModu && servisYetkilisiMi) {
+        gecisBaglantilari.push(['Servis Yönetim Paneli', '/servis', Warehouse])
+    }
+    if (adminMi && (pathname.startsWith('/aracim') || pathname.startsWith('/servis'))) {
+        gecisBaglantilari.push(['Yönetici Paneli', '/genel-bakis', LayoutGrid])
     }
 
-    const aktifMi = (yol) => location.pathname === yol
+    const anaHehef = adminMi ? '/genel-bakis' : servisModu ? '/servis' : '/aracim'
 
-    const cikisYap = () => {
-        localStorage.removeItem('token')
-        localStorage.removeItem('rol')
-        // Temayı silme, kalsın
-        navigate('/giris')
+    function bag(menu) {
+        const [isim, yol, Ikon] = menu
+        const [temizYol, hedefHash] = yol.split('#')
+        const tamEslesme = hedefHash
+            ? pathname.startsWith(temizYol) && hash === '#' + hedefHash
+            : !hash && (pathname === temizYol || pathname.startsWith(temizYol + '/'))
+        return (
+            <Link
+                key={yol}
+                to={yol}
+                aria-current={tamEslesme ? 'page' : undefined}
+                title={isim}
+                aria-label={isim}
+                onClick={() => {
+                    if (yol === '/servis' || yol === '/aracim' || yol === '/genel-bakis') {
+                        sessionStorage.setItem('aktif_baglam', yol)
+                    }
+                    if (mobilMenu) setAcik(false)
+                }}
+            >
+                <Ikon size={20} />
+                {acik && <span>{isim}</span>}
+            </Link>
+        )
     }
 
     return (
         <div className={styles.sidebar}>
-            {/* Logo ve Başlık */}
-            <div className={styles.logoSection}>
-                {acik ? (
-                    <>
-                        <div className={styles.logoContent}>
-                            <div className={styles.logoIcon}>
-                                <Car size={24} color="white" />
-                            </div>
-                            <div className={styles.logoText}>
-                                <h1>Araç Takip</h1>
-                                <p>Yönetim Sistemi</p>
-                            </div>
-                        </div>
-                        {!mobilMenu && (
-                            <button onClick={() => setAcik(false)} className={styles.toggleButton}>
-                                <ChevronLeft size={20} />
-                            </button>
-                        )}
-                    </>
-                ) : (
-                    <button onClick={() => setAcik(true)} className={styles.toggleButton}>
-                        <ChevronRight size={20} />
-                    </button>
+            <div className={styles.brandRow}>
+                {acik && (
+                    <Link to={anaHehef} onClick={mobilMenu ? () => setAcik(false) : undefined}>
+                        <Marka />
+                    </Link>
                 )}
-            </div>
-
-            {/* Menü */}
-            <nav className={styles.menu}>
-                {menuler.map((menu) => {
-                    const Ikon = menu.ikon
-                    const aktif = aktifMi(menu.yol)
-
-                    return (
-                        <Link
-                            key={menu.yol}
-                            to={menu.yol}
-                            className={`${styles.menuItem} ${aktif ? styles.aktif : ''} ${!acik ? styles.kapali : ''}`}
-                            title={!acik ? menu.isim : ''}
-                        >
-                            <Ikon size={20} />
-                            {acik && <span>{menu.isim}</span>}
-                            {aktif && acik && <div className={styles.aktifGosterge} />}
-                        </Link>
-                    )
-                })}
-            </nav>
-
-            {/* Tema Değiştirici */}
-            <div style={{ padding: '0 12px 12px 12px', marginTop: 'auto' }}>
                 <button
-                    onClick={temaDegistir}
-                    className={`${styles.menuItem} ${!acik ? styles.kapali : ''}`}
-                    style={{
-                        background: 'transparent',
-                        border: '1px solid var(--renk-outline-variant)',
-                        cursor: 'pointer',
-                        width: '100%',
-                        color: 'var(--renk-metin-birincil)',
-                        justifyContent: acik ? 'flex-start' : 'center'
-                    }}
-                    title={!acik ? (tema === 'acik' ? 'Koyu Mod' : 'Aydınlık Mod') : ''}
+                    type="button"
+                    className={styles.toggle}
+                    aria-label={mobilMenu ? 'Menüyü kapat' : acik ? 'Menüyü daralt' : 'Menüyü genişlet'}
+                    onClick={() => setAcik(!acik)}
                 >
-                    {tema === 'acik' ? <Moon size={20} /> : <Sun size={20} />}
-                    {acik && <span>{tema === 'acik' ? 'Koyu Mod' : 'Aydınlık Mod'}</span>}
+                    {mobilMenu ? (
+                        <X size={16} />
+                    ) : acik ? (
+                        <ChevronLeft size={15} />
+                    ) : (
+                        <ChevronRight size={20} />
+                    )}
                 </button>
             </div>
-
-            {/* Çıkış Butonu */}
-            <div style={{ padding: '0 12px 12px 12px', position: 'relative', zIndex: 999 }}>
-                <div
-                    onClick={cikisYap}
-                    className={`${styles.menuItem} ${!acik ? styles.kapali : ''}`}
-                    style={{
-                        color: '#ff4d4d',
-                        cursor: 'pointer',
-                        border: '1px solid rgba(255, 77, 77, 0.2)',
-                        backgroundColor: 'rgba(255, 77, 77, 0.05)',
-                        position: 'relative',
-                        zIndex: 1000,
-                        justifyContent: acik ? 'flex-start' : 'center'
-                    }}
-                    title={!acik ? "Çıkış Yap" : ''}
-                >
-                    <LogOut size={20} />
-                    {acik && <span style={{ fontWeight: 600 }}>Çıkış Yap</span>}
-                </div>
-            </div>
-
-            {/* Footer */}
-            {acik && (
-                <div className={styles.footer}>
-                    <p>Versiyon 2.0.0</p>
-                    <p>© 2026 Vibe Araç</p>
-                </div>
-            )}
+            <nav className={styles.menu} aria-label="Ana gezinme">
+                {anaMenuler.map(bag)}
+                {gecisBaglantilari.length > 0 && (
+                    <>
+                        <div className={styles.divider} />
+                        {gecisBaglantilari.map(bag)}
+                    </>
+                )}
+            </nav>
         </div>
     )
 }

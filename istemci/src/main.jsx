@@ -18,6 +18,7 @@ const queryClient = new QueryClient({
     },
   },
 })
+queryClient.setQueryDefaults(['platform'], { staleTime: 0, refetchOnWindowFocus: true })
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

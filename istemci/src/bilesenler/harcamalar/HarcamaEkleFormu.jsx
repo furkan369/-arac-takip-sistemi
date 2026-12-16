@@ -1,163 +1,203 @@
-/**
- * Harcama Ekleme Formu
- * Kategori bazlı harcama girişi
- */
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
-import { X } from 'lucide-react'
-import { harcamaServisi, aracServisi } from '../../servisler/api'
-import styles from '../Form.module.css'
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CalendarDays, CarFront, Check, ClipboardList, Pencil, ReceiptText, Tag, X } from 'lucide-react'
+import { harcamaServisi } from '../../servisler/api'
+import { aracListesi } from '../../servisler/filo'
+import styles from './Harcama.module.css'
 
-// Harcama Kategorileri
-const KATEGORILER = [
-    'Sigorta', 'Kasko', 'Vergi', 'Muayene',
-    'Lastik', 'Aksesuar', 'Yıkama', 'Otopark',
-    'Ceza', 'HGS/OGS', 'Diğer'
+const kategoriler = [
+    'Sigorta',
+    'Kasko',
+    'Vergi',
+    'Muayene',
+    'Lastik',
+    'Aksesuar',
+    'Yıkama',
+    'Otopark',
+    'Ceza',
+    'HGS/OGS',
+    'Diğer',
 ]
-
-// Zod Validasyon Şeması
-const harcamaSema = z.object({
-    arac_id: z.number({ required_error: 'Lütfen bir araç seçiniz' }),
-    kategori: z.string().min(1, 'Kategori seçimi zorunludur'),
-    tarih: z.string().min(1, 'Tarih zorunludur'),
-    tutar: z.number({ invalid_type_error: 'Geçerli bir tutar giriniz' })
-        .min(0.01, 'Tutar 0\'dan büyük olmalıdır'),
-    aciklama: z.string().max(255, 'Açıklama çok uzun').optional(),
-})
-
-export default function HarcamaEkleFormu({ acik, kapat, onSuccess }) {
-    const queryClient = useQueryClient()
-
-    const { data: araclar, isLoading: araclaryukleniyor } = useQuery({
-        queryKey: ['araclar'],
-        queryFn: aracServisi.tumunuGetir,
-        enabled: acik, // Form açıldığında veri çek
-        staleTime: 1000 * 60, // 1 dakika boyunca cache'de tut
-    })
-
-    const { register, handleSubmit, formState: { errors }, reset } = useForm({
-        resolver: zodResolver(harcamaSema),
-        defaultValues: {
-            tarih: new Date().toISOString().split('T')[0],
-            aciklama: '',
-        }
-    })
-
-    const mutation = useMutation({
+export default function HarcamaEkleFormu({ kapat, onSuccess, aracId }) {
+    const dialog = useRef(null)
+    const [aciklama, setAciklama] = useState('')
+    const cache = useQueryClient()
+    const araclar = useQuery(aracListesi)
+    const kaydet = useMutation({
         mutationFn: harcamaServisi.olustur,
         onSuccess: () => {
-            queryClient.invalidateQueries(['harcamalar'])
-            reset()
+            cache.invalidateQueries()
             kapat()
-            if (onSuccess) onSuccess()
-        }
+            onSuccess?.()
+        },
     })
-
-    const onSubmit = (data) => {
-        mutation.mutate({
-            ...data,
-            arac_id: parseInt(data.arac_id),
-            tutar: parseFloat(data.tutar)
+    useEffect(() => {
+        const pencere = dialog.current
+        const onceki = document.activeElement
+        pencere.showModal()
+        return () => {
+            pencere.close()
+            onceki?.focus()
+        }
+    }, [])
+    function gonder(e) {
+        e.preventDefault()
+        if (kaydet.isPending) return
+        const form = new FormData(e.currentTarget)
+        const tutar = Number(form.get('tutar').replace(',', '.'))
+        if (tutar <= 0) {
+            const alan = e.currentTarget.elements.namedItem('tutar')
+            alan.setCustomValidity('Tutar sıfırdan büyük olmalıdır.')
+            alan.reportValidity()
+            return
+        }
+        kaydet.mutate({
+            arac_id: Number(form.get('arac_id')),
+            kategori: form.get('kategori'),
+            tarih: form.get('tarih'),
+            tutar,
+            aciklama: aciklama.trim(),
         })
     }
-
-    if (!acik) return null
-
+    const bugun = new Date().toLocaleDateString('sv-SE')
     return (
-        <div className={styles.overlay} onClick={() => { reset(); kapat(); }}>
-            <div className={styles.modal} onClick={e => e.stopPropagation()}>
-                <div className={styles.header}>
-                    <h2>Yeni Harcama Ekle</h2>
-                    <button onClick={() => { reset(); kapat(); }} className={styles.closeButton}>
-                        <X size={24} />
-                    </button>
+        <dialog
+            ref={dialog}
+            className={styles.dialog}
+            aria-labelledby="harcama-baslik"
+            onCancel={(e) => {
+                e.preventDefault()
+                if (!kaydet.isPending) kapat()
+            }}
+            onClick={(e) => {
+                if (e.target === dialog.current && !kaydet.isPending) {
+                    const r = dialog.current.getBoundingClientRect()
+                    if (
+                        e.clientX < r.left ||
+                        e.clientX > r.right ||
+                        e.clientY < r.top ||
+                        e.clientY > r.bottom
+                    )
+                        kapat()
+                }
+            }}
+        >
+            <header>
+                <span className={styles.icon}>
+                    <ReceiptText />
+                </span>
+                <div>
+                    <h2 id="harcama-baslik">Yeni Harcama Ekle</h2>
+                    <p>Aracınıza ait bir harcama kaydı oluşturun.</p>
                 </div>
-
-                <form onSubmit={handleSubmit(onSubmit)} className={styles.form}>
-                    <div className={styles.field}>
-                        <label htmlFor="arac_id">Araç *</label>
-                        <select
-                            id="arac_id"
-                            {...register('arac_id', { valueAsNumber: true })}
-                            className={errors.arac_id ? styles.error : ''}
-                        >
-                            <option value="">Araç Seçiniz</option>
-                            {araclar?.map(arac => (
-                                <option key={arac.id} value={arac.id}>
-                                    {arac.plaka} - {arac.marka} {arac.model} {!arac.aktif_mi ? '(Pasif)' : ''}
-                                </option>
-                            ))}
-                        </select>
-                        {errors.arac_id && <span className={styles.errorMessage}>{errors.arac_id.message}</span>}
-                    </div>
-
-                    <div className={styles.row}>
-                        <div className={styles.field}>
-                            <label htmlFor="kategori">Kategori *</label>
-                            <select
-                                id="kategori"
-                                {...register('kategori')}
-                                className={errors.kategori ? styles.error : ''}
-                            >
-                                <option value="">Seçiniz</option>
-                                {KATEGORILER.map(k => (
-                                    <option key={k} value={k}>{k}</option>
+                <button
+                    type="button"
+                    onClick={kapat}
+                    disabled={kaydet.isPending}
+                    aria-label="Pencereyi kapat"
+                >
+                    <X size={20} />
+                </button>
+            </header>
+            <form onSubmit={gonder}>
+                <fieldset disabled={kaydet.isPending}>
+                    <legend>
+                        <ClipboardList size={17} /> İşlem Bilgileri
+                    </legend>
+                    <label>
+                        Araç *
+                        <span className={styles.input}>
+                            <CarFront />
+                            <select name="arac_id" required defaultValue={aracId || ''}>
+                                <option value="">Araç Seçiniz</option>
+                                {araclar.data?.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                        {a.plaka} · {a.marka} {a.model}
+                                    </option>
                                 ))}
                             </select>
-                            {errors.kategori && <span className={styles.errorMessage}>{errors.kategori.message}</span>}
-                        </div>
-
-                        <div className={styles.field}>
-                            <label htmlFor="tarih">Tarih *</label>
-                            <input
-                                id="tarih"
-                                type="date"
-                                {...register('tarih')}
-                                className={errors.tarih ? styles.error : ''}
-                            />
-                            {errors.tarih && <span className={styles.errorMessage}>{errors.tarih.message}</span>}
-                        </div>
+                        </span>
+                    </label>
+                    {araclar.isError && <p role="alert">{araclar.error.message}</p>}
+                    <div className={styles.row}>
+                        <label>
+                            Kategori *
+                            <span className={styles.input}>
+                                <Tag />
+                                <select name="kategori" required defaultValue="">
+                                    <option value="">Seçiniz</option>
+                                    {kategoriler.map((k) => (
+                                        <option key={k}>{k}</option>
+                                    ))}
+                                </select>
+                            </span>
+                        </label>
+                        <label>
+                            Tarih *
+                            <span className={styles.input}>
+                                <CalendarDays />
+                                <input name="tarih" type="date" required defaultValue={bugun} />
+                            </span>
+                        </label>
                     </div>
-
-                    <div className={styles.field}>
-                        <label htmlFor="tutar">Tutar (₺) *</label>
-                        <input
-                            id="tutar"
-                            type="number"
-                            step="0.01"
-                            placeholder="0.00"
-                            {...register('tutar', { valueAsNumber: true })}
-                            className={errors.tutar ? styles.error : ''}
-                        />
-                        {errors.tutar && <span className={styles.errorMessage}>{errors.tutar.message}</span>}
+                </fieldset>
+                <fieldset disabled={kaydet.isPending}>
+                    <legend>
+                        <ReceiptText size={17} /> Harcama Detayı
+                    </legend>
+                    <div className={styles.detailRow}>
+                        <label>
+                            Tutar *
+                            <span className={styles.input}>
+                                <b aria-hidden="true">₺</b>
+                                <input
+                                    name="tutar"
+                                    onInput={(e) => e.target.setCustomValidity('')}
+                                    inputMode="decimal"
+                                    pattern="[0-9]{1,8}([.,][0-9]{1,2})?"
+                                    title="Tutarı en fazla iki ondalık basamakla girin."
+                                    placeholder="0,00"
+                                    required
+                                />
+                            </span>
+                        </label>
+                        <label>
+                            Açıklama
+                            <span className={styles.input}>
+                                <Pencil />
+                                <textarea
+                                    name="aciklama"
+                                    rows={3}
+                                    maxLength={250}
+                                    placeholder="Harcama ile ilgili not ekleyin (opsiyonel)..."
+                                    value={aciklama}
+                                    onChange={(e) => setAciklama(e.target.value)}
+                                />
+                            </span>
+                            <small>{aciklama.length} / 250</small>
+                        </label>
                     </div>
-
-                    <div className={styles.field}>
-                        <label htmlFor="aciklama">Açıklama</label>
-                        <textarea
-                            id="aciklama"
-                            rows={3}
-                            placeholder="Harcama detayı..."
-                            {...register('aciklama')}
-                        />
-                    </div>
-
-                    {mutation.isError && (
-                        <div className={styles.apiError}>{mutation.error.message}</div>
-                    )}
-
-                    <div className={styles.actions}>
-                        <button type="button" onClick={() => { reset(); kapat(); }} className="btn btn-ikincil">
-                            İptal
-                        </button>
-                        <button type="submit" className="btn btn-birincil" disabled={mutation.isPending}>
-                            {mutation.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                </fieldset>
+                {kaydet.isError && (
+                    <p role="alert" className={styles.error}>
+                        {kaydet.error.message}
+                    </p>
+                )}
+                <footer>
+                    <button
+                        type="button"
+                        className="btn btn-ikincil"
+                        disabled={kaydet.isPending}
+                        onClick={kapat}
+                    >
+                        İptal
+                    </button>
+                    <button className="btn btn-birincil" disabled={kaydet.isPending}>
+                        <Check size={17} />
+                        {kaydet.isPending ? 'Kaydediliyor…' : 'Kaydet'}
+                    </button>
+                </footer>
+            </form>
+        </dialog>
     )
 }

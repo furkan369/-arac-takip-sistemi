@@ -1,223 +1,211 @@
-/**
- * Yakıt Ekleme Formu
- * Litre x Fiyat hesaplamalı
- */
-import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { yakitServisi, aracServisi } from '../../servisler/api'
-import styles from '../Form.module.css'
+import { aracListesi, para } from '../../servisler/filo'
+import { yakitServisi } from '../../servisler/api'
+import { Hata } from '../platform/PlatformBilesenleri'
+import styles from '../harcamalar/Harcama.module.css'
 
-const YAKIT_TURLERI = ['Benzin', 'Dizel', 'LPG', 'Elektrik']
+const yakitTurleri = ['Benzin', 'Motorin', 'Dizel', 'LPG', 'Elektrik', 'Diğer']
 
-// Zod Şeması
-const yakitSema = z.object({
-    arac_id: z.number({ required_error: 'Araç seçimi zorunludur' }),
-    tarih: z.string().min(1, 'Tarih zorunludur'),
-    km: z.number({ invalid_type_error: 'KM sayı olmalıdır' }).min(0, 'KM negatif olamaz'),
-    litre: z.number({ invalid_type_error: 'Litre sayı olmalıdır' }).min(0.1, 'Geçerli litre giriniz'),
-    fiyat: z.number({ invalid_type_error: 'Fiyat sayı olmalıdır' }).min(0.1, 'Birim fiyat giriniz'),
-    yakit_turu: z.string().min(1, 'Yakıt türü seçiniz'),
-    tam_depo: z.boolean(),
-    istasyon: z.string().optional(),
-})
-
-export default function YakitEkleFormu({ acik, kapat, onSuccess }) {
-    const queryClient = useQueryClient()
-
-    const { data: araclar } = useQuery({
-        queryKey: ['araclar'],
-        queryFn: aracServisi.tumunuGetir,
-        enabled: acik,
-        staleTime: 1000 * 60,
-    })
-
-    const { register, handleSubmit, watch, setValue, formState: { errors }, reset } = useForm({
-        resolver: zodResolver(yakitSema),
-        defaultValues: {
-            tarih: new Date().toISOString().split('T')[0],
-            tam_depo: true,
-            yakit_turu: 'Benzin',
-        }
-    })
-
-    // Anlık Hesaplama için değerleri izle
-    const litre = watch('litre')
-    const fiyat = watch('fiyat')
-    const toplamTutar = (litre && fiyat) ? (litre * fiyat).toFixed(2) : '0.00'
-
-    // Araç değişince yakıt türünü güncelleme mantığı eklenebilir
-    const secilenAracId = watch('arac_id')
-
-    // Form submit
+export default function YakitEkleFormu({ kapat, onSuccess, aracId, duzenlenecek }) {
+    const dialog = useRef(null)
+    const [litre, setLitre] = useState(duzenlenecek?.litre || '')
+    const [fiyat, setFiyat] = useState(duzenlenecek?.fiyat || '')
+    const { data: araclar } = useQuery(aracListesi)
     const mutation = useMutation({
-        mutationFn: yakitServisi.olustur,
-        onSuccess: () => {
-            queryClient.invalidateQueries(['yakit'])
-            reset()
-            kapat()
-            if (onSuccess) onSuccess()
-        }
+        mutationFn: (veri) =>
+            duzenlenecek ? yakitServisi.guncelle(duzenlenecek.id, veri) : yakitServisi.olustur(veri),
+        onSuccess,
     })
-
-    const onSubmit = (data) => {
-        mutation.mutate({
-            ...data,
-            arac_id: parseInt(data.arac_id),
-            km: parseInt(data.km),
-            litre: parseFloat(data.litre),
-            fiyat: parseFloat(data.fiyat)
-        })
+    useEffect(() => {
+        const eleman = dialog.current
+        const onceki = document.activeElement
+        eleman.showModal()
+        return () => {
+            eleman.close()
+            onceki?.focus()
+        }
+    }, [])
+    const bugun = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' })
+    const hesaplanan = (Number(litre) * Number(fiyat)).toFixed(2)
+    function kaydet(e) {
+        e.preventDefault()
+        if (mutation.isPending) return
+        const form = new FormData(e.currentTarget)
+        const yakit = {
+            tarih: form.get('tarih'),
+            km: Number(form.get('km')),
+            litre,
+            fiyat,
+            toplam_tutar: form.get('tutar') || hesaplanan,
+            yakit_turu: form.get('yakit_turu'),
+            istasyon: form.get('istasyon').trim() || null,
+            tam_depo: form.get('tam_depo') === 'tam',
+        }
+        mutation.mutate(duzenlenecek ? yakit : { ...yakit, arac_id: Number(form.get('arac_id')) })
     }
-
-    if (!acik) return null
-
     return (
-        <div className={styles.overlay} onClick={() => { reset(); kapat(); }}>
-            <div className={styles.modal} onClick={e => e.stopPropagation()}>
-                <div className={styles.header}>
-                    <h2>Yeni Yakıt Kaydı Ekle</h2>
-                    <button onClick={() => { reset(); kapat(); }} className={styles.closeButton}>
-                        <X size={24} />
-                    </button>
+        <dialog
+            ref={dialog}
+            className={styles.dialog}
+            aria-labelledby="yakit-kaydi-baslik"
+            onCancel={(e) => {
+                e.preventDefault()
+                if (!mutation.isPending) kapat()
+            }}
+        >
+            <header>
+                <div>
+                    <h2 id="yakit-kaydi-baslik">
+                        {duzenlenecek ? 'Yakıt Kaydını Düzenle' : 'Manuel Yakıt Girişi'}
+                    </h2>
                 </div>
-
-                <form onSubmit={handleSubmit(onSubmit)} className={styles.form}>
-                    {/* Araç ve Tarih */}
-                    <div className={styles.row}>
-                        <div className={styles.field}>
-                            <label htmlFor="arac_id">Araç *</label>
-                            <select
-                                id="arac_id"
-                                {...register('arac_id', { valueAsNumber: true })}
-                                className={errors.arac_id ? styles.error : ''}
-                            >
-                                <option value="">Araç Seçiniz</option>
-                                {araclar?.map(arac => (
-                                    <option key={arac.id} value={arac.id}>
-                                        {arac.plaka} - {arac.marka} {!arac.aktif_mi ? '(Pasif)' : ''}
+                <button
+                    type="button"
+                    aria-label="Pencereyi kapat"
+                    disabled={mutation.isPending}
+                    onClick={kapat}
+                >
+                    <X size={20} />
+                </button>
+            </header>
+            <form onSubmit={kaydet}>
+                <fieldset disabled={mutation.isPending}>
+                    {!duzenlenecek && (
+                        <label>
+                            Araç
+                            <select name="arac_id" required defaultValue={aracId || ''}>
+                                <option value="">Araç seçin</option>
+                                {araclar?.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                        {a.plaka} · {a.marka} {a.model}
                                     </option>
                                 ))}
                             </select>
-                            {errors.arac_id && <span className={styles.errorMessage}>{errors.arac_id.message}</span>}
-                        </div>
-
-                        <div className={styles.field}>
-                            <label htmlFor="tarih">Tarih *</label>
-                            <input
-                                id="tarih"
-                                type="date"
-                                {...register('tarih')}
-                                className={errors.tarih ? styles.error : ''}
-                            />
-                        </div>
-                    </div>
-
-                    {/* KM ve Yakıt Türü */}
+                        </label>
+                    )}
                     <div className={styles.row}>
-                        <div className={styles.field}>
-                            <label htmlFor="km">Güncel KM *</label>
+                        <label>
+                            Tarih
                             <input
-                                id="km"
-                                type="number"
-                                placeholder="50123"
-                                {...register('km', { valueAsNumber: true })}
-                                className={errors.km ? styles.error : ''}
+                                type="date"
+                                name="tarih"
+                                required
+                                defaultValue={duzenlenecek?.tarih || bugun}
+                                max={bugun}
                             />
-                            {errors.km && <span className={styles.errorMessage}>{errors.km.message}</span>}
-                        </div>
-
-                        <div className={styles.field}>
-                            <label htmlFor="yakit_turu">Yakıt Türü *</label>
-                            <select
-                                id="yakit_turu"
-                                {...register('yakit_turu')}
-                            >
-                                {YAKIT_TURLERI.map(tur => (
-                                    <option key={tur} value={tur}>{tur}</option>
+                        </label>
+                        <label>
+                            Dolum sırasındaki kilometre
+                            <input
+                                type="number"
+                                name="km"
+                                min="0"
+                                max="5000000"
+                                required
+                                defaultValue={duzenlenecek?.km}
+                            />
+                        </label>
+                    </div>
+                    <div className={styles.row}>
+                        <label>
+                            Yakıt türü
+                            <select name="yakit_turu" required defaultValue={duzenlenecek?.yakit_turu || ''}>
+                                <option value="">Yakıt türünü seçin</option>
+                                {[
+                                    ...new Set([...yakitTurleri, duzenlenecek?.yakit_turu].filter(Boolean)),
+                                ].map((t) => (
+                                    <option key={t}>{t}</option>
                                 ))}
                             </select>
-                        </div>
+                        </label>
+                        <label>
+                            İstasyon
+                            <input
+                                name="istasyon"
+                                maxLength={100}
+                                defaultValue={duzenlenecek?.istasyon || ''}
+                            />
+                        </label>
                     </div>
-
-                    {/* Litre ve Fiyat */}
                     <div className={styles.row}>
-                        <div className={styles.field}>
-                            <label htmlFor="litre">Alınan Litre *</label>
+                        <label>
+                            Alınan litre
                             <input
-                                id="litre"
                                 type="number"
-                                step="0.01"
-                                placeholder="45.5"
-                                {...register('litre', { valueAsNumber: true })}
-                                className={errors.litre ? styles.error : ''}
+                                name="litre"
+                                step=".001"
+                                min=".001"
+                                max="999999.999"
+                                required
+                                value={litre}
+                                onChange={(e) => setLitre(e.target.value)}
                             />
-                            {errors.litre && <span className={styles.errorMessage}>{errors.litre.message}</span>}
-                        </div>
-
-                        <div className={styles.field}>
-                            <label htmlFor="fiyat">Birim Fiyat (₺/Lt) *</label>
+                        </label>
+                        <label>
+                            Birim fiyat (₺/L)
                             <input
-                                id="fiyat"
                                 type="number"
-                                step="0.01"
-                                placeholder="40.50"
-                                {...register('fiyat', { valueAsNumber: true })}
-                                className={errors.fiyat ? styles.error : ''}
+                                name="fiyat"
+                                step=".0001"
+                                min=".0001"
+                                max="999999.9999"
+                                required
+                                value={fiyat}
+                                onChange={(e) => setFiyat(e.target.value)}
                             />
-                            {errors.fiyat && <span className={styles.errorMessage}>{errors.fiyat.message}</span>}
-                        </div>
+                        </label>
                     </div>
-
-                    {/* Hesaplanan Toplam Tutar (Salt Okunur) */}
-                    <div className={styles.field} style={{ background: 'var(--renk-yuzey-variant)', padding: '12px', borderRadius: '8px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <label style={{ margin: 0 }}>Toplam Tutar:</label>
-                            <span style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--renk-birincil)' }}>
-                                ₺{toplamTutar}
-                            </span>
-                        </div>
-                    </div>
-
                     <div className={styles.row}>
-                        <div className={styles.field}>
-                            <label htmlFor="istasyon">İstasyon</label>
+                        <label>
+                            Ödenen toplam (₺)
                             <input
-                                id="istasyon"
-                                type="text"
-                                placeholder="Shell Maslak"
-                                {...register('istasyon')}
+                                type="number"
+                                name="tutar"
+                                step=".01"
+                                min=".01"
+                                max="99999999.99"
+                                defaultValue={duzenlenecek?.toplam_tutar}
+                                placeholder={hesaplanan}
                             />
-                        </div>
-
-                        <div className={styles.field} style={{ flexDirection: 'row', alignItems: 'center', paddingTop: '30px' }}>
-                            <input
-                                id="tam_depo"
-                                type="checkbox"
-                                {...register('tam_depo')}
-                                style={{ width: '20px', height: '20px', margin: 0 }}
-                            />
-                            <label htmlFor="tam_depo" style={{ marginBottom: 0, cursor: 'pointer' }}>Depo Fullendi</label>
-                        </div>
+                            <small>Boş bırakılırsa {para.format(hesaplanan)} kullanılır.</small>
+                        </label>
+                        <label>
+                            Depo durumu
+                            <select
+                                name="tam_depo"
+                                required
+                                defaultValue={
+                                    duzenlenecek?.tam_depo == null
+                                        ? ''
+                                        : duzenlenecek.tam_depo
+                                          ? 'tam'
+                                          : 'kismi'
+                                }
+                            >
+                                <option value="">Depo durumunu seçin</option>
+                                <option value="tam">Tam depo</option>
+                                <option value="kismi">Kısmi dolum</option>
+                            </select>
+                        </label>
                     </div>
-
-                    {mutation.isError && (
-                        <div className={styles.apiError}>{mutation.error.message}</div>
-                    )}
-
-                    <div className={styles.actions}>
-                        <button type="button" onClick={() => { reset(); kapat(); }} className="btn btn-ikincil">
-                            İptal
-                        </button>
-                        <button type="submit" className="btn btn-birincil" disabled={mutation.isPending}>
-                            {mutation.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                </fieldset>
+                <Hata hata={mutation.error} />
+                <footer>
+                    <button
+                        className="btn btn-ikincil"
+                        type="button"
+                        disabled={mutation.isPending}
+                        onClick={kapat}
+                    >
+                        İptal
+                    </button>
+                    <button className="btn btn-birincil" disabled={mutation.isPending}>
+                        {mutation.isPending ? 'Kaydediliyor…' : 'Kaydet'}
+                    </button>
+                </footer>
+            </form>
+        </dialog>
     )
 }
